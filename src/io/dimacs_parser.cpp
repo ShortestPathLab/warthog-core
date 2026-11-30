@@ -6,13 +6,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
 #include <ostream>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <fstream>
+#include <format>
 
 namespace warthog::io
 {
@@ -57,12 +56,10 @@ bool
 dimacs_parser::load_graph(std::string_view filename)
 {
 	using namespace std::string_view_literals;
-	std::ifstream fdimacs{std::string(filename)};
 	line_serialize lines;
-	if (!lines.open_read(&fdimacs)) {
-		std::cerr << "err; dimacs_parser::dimacs_parser "
-		             "cannot open file: "
-		          << filename << std::endl;
+	lines.set_filename(filename);
+	if (!lines.open_read()) {
+		WARTHOG_GERROR_FMT("dimacs_parser cannot open file: \"{}\"", lines.get_filename().string());
 		return false;
 	}
 
@@ -94,19 +91,16 @@ dimacs_parser::load_graph(std::string_view filename)
 					return false;
 				if(tmp_num_edges == 0 || tmp_num_nodes == 0)
 				{
-					std::cerr << "error; invalid graph description on line "
-					          << lines.get_line_num() << " of file " << filename << "\n";
+					WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 					return false;
 				}
-				std::cerr << "loading " << tmp_num_edges << " arcs " << "from "
-				          << filename << " ... ";
+				WARTHOG_GINFO_FMT("loading {} arcs from \"{}\"", tmp_num_edges, lines.get_filename().string());
 				edges_.reserve(tmp_num_edges);
 				retval   = load_gr_file(lines);
 				if (!retval)
 					return false;
 				gr_file_ = filename;
 				assert(tmp_num_edges == get_num_edges());
-				std::cerr << "done\n";
 				break;
 			}
 			else if(token == "aux"sv)
@@ -118,9 +112,7 @@ dimacs_parser::load_graph(std::string_view filename)
 					if (!par.next(token)) return false;
 					if(token != "co"sv)
 					{
-						std::cerr
-						    << "error; invalid graph description on line "
-						    << lines.get_line_num() << " of file " << filename << "\n";
+						WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 						return 0;
 					}
 					else
@@ -130,26 +122,21 @@ dimacs_parser::load_graph(std::string_view filename)
 							return false;
 						if(tmp_num_nodes == 0)
 						{
-							std::cerr
-							    << "error; invalid graph description on line "
-							    << lines.get_line_num() << " of file " << filename << "\n";
+							WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 							return 0;
 						}
-						std::cerr << "loading " << tmp_num_nodes << " nodes "
-						          << "from " << filename << " ... ";
+						WARTHOG_GINFO_FMT("loading {} nodes from \"{}\"", tmp_num_nodes, lines.get_filename().string());
 						nodes_.reserve(tmp_num_nodes);
 						retval   = load_co_file(lines);
 						gr_file_ = filename;
 						assert(tmp_num_nodes == get_num_nodes());
-						std::cerr << "done\n";
 						break;
 					}
 				}
 			}
 			else
 			{
-				std::cerr
-				    << "error; unrecognised problem line in dimacs file\n";
+				WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 				return 0;
 			}
 		}
@@ -188,9 +175,7 @@ dimacs_parser::load_co_file(line_serialize& lines)
 			dimacs_parser::node n;
 			if (!par.next(n.id_).next(n.x_).next(n.y_))
 			{
-				std::cerr
-				    << "warning; badly formatted node descriptor on line "
-				    << lines.get_line_num() << std::endl;
+				WARTHOG_GWARN_FMT("badly formatted node descriptor on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 				all_good = false;
 				break;
 			}
@@ -240,8 +225,7 @@ dimacs_parser::load_gr_file(line_serialize& lines)
 			dimacs_parser::edge e;
 			if (!par.next(e.tail_id_).next(e.head_id_).next(e.weight_))
 			{
-				std::cerr << "warning; badly formatted arc descriptor on line "
-				          << lines.get_line_num() << std::endl;
+				WARTHOG_GWARN_FMT("badly formatted arc descriptor on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 				all_good = false;
 				break;
 			}
@@ -292,12 +276,10 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 	using namespace std::string_view_literals;
 	problemfile_ = std::string(dimacs_file);
 	
-	std::ifstream fdimacs{problemfile_};
 	line_serialize lines;
-	if (!lines.open_read(&fdimacs)) {
-		std::cerr << "err; dimacs_parser::dimacs_parser "
-		             "cannot open file: "
-		          << problemfile_ << std::endl;
+	lines.set_filename(problemfile_);
+	if (!lines.open_read()) {
+		WARTHOG_GERROR_FMT("dimacs_parser cannot open file: \"{}\"", lines.get_filename().string());
 		return false;
 	}
 
@@ -373,8 +355,7 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 
 			if (!par.next(exp.source))
 			{
-				std::cerr << "skipping invalid query in problem file on line " << lines.get_line_num()
-				          << "\n";
+				WARTHOG_GINFO_FMT("skipping invalid query in {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 				continue;
 			}
 			exp.source -= id_offset;
@@ -384,8 +365,7 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 			{
 				if (!par.next(exp.target))
 				{
-					std::cerr << "invalid query in problem file on line " << lines.get_line_num()
-					          << "\n";
+					WARTHOG_GERROR_FMT("invalid query in problem file on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 					return false;
 				}
 				exp.target -= id_offset;
@@ -397,11 +377,9 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 		}
 		else
 		{
-			std::cerr << "skipping invalid query in problem file on line " << lines.get_line_num()
-			          << std::endl;
+			WARTHOG_GINFO_FMT("skipping invalid query on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
 		}
 	}
-	// std::cerr << "loaded "<<experiments_.size() << " queries\n";
 	return true;
 }
 
@@ -480,8 +458,6 @@ dimacs_parser::print_undirected_unweighted_metis(
 			iter2->second.insert(id1);
 		}
 	}
-	std::cerr << "conversion done; " << nodes.size() << " nodes and "
-	          << num_undirected_edges << " edges; printing\n";
 
 	// ids need to be a contiguous series, from 1 to nodes.size()
 	// here we convert the identifiers (since the input file may
