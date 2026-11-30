@@ -135,7 +135,8 @@ serialize_base::readline(std::istream* in, bool skip_blanks)
 				// last line is not blank
 				in->clear();
 				assert(!in->eof());
-			} else if(len > 0) [[likely]]
+			}
+			else if(len > 0) [[likely]]
 			{
 				len -= 1; // remove the implicit
 			}

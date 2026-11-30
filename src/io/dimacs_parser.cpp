@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <ostream>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <format>
 
 namespace warthog::io
 {
@@ -58,74 +58,82 @@ dimacs_parser::load_graph(std::string_view filename)
 	using namespace std::string_view_literals;
 	line_serialize lines;
 	lines.set_filename(filename);
-	if (!lines.open_read()) {
-		WARTHOG_GERROR_FMT("dimacs_parser cannot open file: \"{}\"", lines.get_filename().string());
+	if(!lines.open_read())
+	{
+		WARTHOG_GERROR_FMT(
+		    "dimacs_parser cannot open file: \"{}\"",
+		    lines.get_filename().string());
 		return false;
 	}
 
-	bool retval       = true;
+	bool retval = true;
 	while(true)
 	{
 		line_serialize::parser par;
-		if (auto r = lines.readline(); r) {
-			par.str(*r);
-		} else {
-			return false;
-		}
-		if (lines.istream_eof())
-			break;
+		if(auto r = lines.readline(); r) { par.str(*r); }
+		else { return false; }
+		if(lines.istream_eof()) break;
 
 		std::string_view token;
-		if (!par.next(token))
-			return false;
+		if(!par.next(token)) return false;
 		if(token.at(0) == 'c') continue;
 
 		if(token.at(0) == 'p')
 		{
-			if (!par.next(token))
-				return false;
+			if(!par.next(token)) return false;
 			if(token == "sp"sv)
 			{
 				uint32_t tmp_num_nodes, tmp_num_edges;
-				if (!par.next(tmp_num_nodes).next(tmp_num_edges))
-					return false;
+				if(!par.next(tmp_num_nodes).next(tmp_num_edges)) return false;
 				if(tmp_num_edges == 0 || tmp_num_nodes == 0)
 				{
-					WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+					WARTHOG_GERROR_FMT(
+					    "invalid graph description on line {} of file \"{}\"",
+					    lines.get_line_num(), lines.get_filename().string());
 					return false;
 				}
-				WARTHOG_GINFO_FMT("loading {} arcs from \"{}\"", tmp_num_edges, lines.get_filename().string());
+				WARTHOG_GINFO_FMT(
+				    "loading {} arcs from \"{}\"", tmp_num_edges,
+				    lines.get_filename().string());
 				edges_.reserve(tmp_num_edges);
-				retval   = load_gr_file(lines);
-				if (!retval)
-					return false;
+				retval = load_gr_file(lines);
+				if(!retval) return false;
 				gr_file_ = filename;
 				assert(tmp_num_edges == get_num_edges());
 				break;
 			}
 			else if(token == "aux"sv)
 			{
-				if (!par.next(token)) return false;
+				if(!par.next(token)) return false;
 				if(token != "sp"sv) { retval = false; }
 				else
 				{
-					if (!par.next(token)) return false;
+					if(!par.next(token)) return false;
 					if(token != "co"sv)
 					{
-						WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+						WARTHOG_GERROR_FMT(
+						    "invalid graph description on line {} of file "
+						    "\"{}\"",
+						    lines.get_line_num(),
+						    lines.get_filename().string());
 						return 0;
 					}
 					else
 					{
 						uint32_t tmp_num_nodes;
-						if (!par.next(tmp_num_nodes))
-							return false;
+						if(!par.next(tmp_num_nodes)) return false;
 						if(tmp_num_nodes == 0)
 						{
-							WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+							WARTHOG_GERROR_FMT(
+							    "invalid graph description on line {} of file "
+							    "\"{}\"",
+							    lines.get_line_num(),
+							    lines.get_filename().string());
 							return 0;
 						}
-						WARTHOG_GINFO_FMT("loading {} nodes from \"{}\"", tmp_num_nodes, lines.get_filename().string());
+						WARTHOG_GINFO_FMT(
+						    "loading {} nodes from \"{}\"", tmp_num_nodes,
+						    lines.get_filename().string());
 						nodes_.reserve(tmp_num_nodes);
 						retval   = load_co_file(lines);
 						gr_file_ = filename;
@@ -136,7 +144,9 @@ dimacs_parser::load_graph(std::string_view filename)
 			}
 			else
 			{
-				WARTHOG_GERROR_FMT("invalid graph description on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+				WARTHOG_GERROR_FMT(
+				    "invalid graph description on line {} of file \"{}\"",
+				    lines.get_line_num(), lines.get_filename().string());
 				return 0;
 			}
 		}
@@ -150,32 +160,29 @@ dimacs_parser::load_co_file(line_serialize& lines)
 {
 	using namespace std::string_view_literals;
 
-	if (!lines.can_read())
-		return false;
+	if(!lines.can_read()) return false;
 	nodes_.clear();
-	bool all_good     = true;
+	bool all_good = true;
 	while(all_good)
 	{
 		line_serialize::parser par;
-		if (auto r = lines.readline(); r) {
-			par.str(*r);
-		} else {
-			return false;
-		}
-		if (lines.istream_eof())
-			break;
+		if(auto r = lines.readline(); r) { par.str(*r); }
+		else { return false; }
+		if(lines.istream_eof()) break;
 
 		std::string_view token;
-		if (!par.next(token) || token.size() != 1)
-			return false;
+		if(!par.next(token) || token.size() != 1) return false;
 		switch(token[0])
 		{
 		case 'v':
 		{
 			dimacs_parser::node n;
-			if (!par.next(n.id_).next(n.x_).next(n.y_))
+			if(!par.next(n.id_).next(n.x_).next(n.y_))
 			{
-				WARTHOG_GWARN_FMT("badly formatted node descriptor on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+				WARTHOG_GWARN_FMT(
+				    "badly formatted node descriptor on line {} of file "
+				    "\"{}\"",
+				    lines.get_line_num(), lines.get_filename().string());
 				all_good = false;
 				break;
 			}
@@ -198,34 +205,32 @@ dimacs_parser::load_gr_file(line_serialize& lines)
 {
 	using namespace std::string_view_literals;
 
-	if (!lines.can_read())
-		return false;
-	bool all_good     = true;
+	if(!lines.can_read()) return false;
+	bool all_good = true;
 	while(all_good)
 	{
 		line_serialize::parser par;
 		std::string_view line;
-		if (auto r = lines.readline(); r) {
+		if(auto r = lines.readline(); r)
+		{
 			line = *r;
 			par.str(*r);
-		} else {
-			return false;
 		}
-		if (lines.istream_eof()) {
-			break;
-		}
-		
+		else { return false; }
+		if(lines.istream_eof()) { break; }
+
 		std::string_view token;
-		if (!par.next(token) || token.size() != 1)
-			return false;
+		if(!par.next(token) || token.size() != 1) return false;
 		switch(token[0])
 		{
 		case 'a':
 		{
 			dimacs_parser::edge e;
-			if (!par.next(e.tail_id_).next(e.head_id_).next(e.weight_))
+			if(!par.next(e.tail_id_).next(e.head_id_).next(e.weight_))
 			{
-				WARTHOG_GWARN_FMT("badly formatted arc descriptor on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+				WARTHOG_GWARN_FMT(
+				    "badly formatted arc descriptor on line {} of file \"{}\"",
+				    lines.get_line_num(), lines.get_filename().string());
 				all_good = false;
 				break;
 			}
@@ -275,11 +280,14 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 {
 	using namespace std::string_view_literals;
 	problemfile_ = std::string(dimacs_file);
-	
+
 	line_serialize lines;
 	lines.set_filename(problemfile_);
-	if (!lines.open_read()) {
-		WARTHOG_GERROR_FMT("dimacs_parser cannot open file: \"{}\"", lines.get_filename().string());
+	if(!lines.open_read())
+	{
+		WARTHOG_GERROR_FMT(
+		    "dimacs_parser cannot open file: \"{}\"",
+		    lines.get_filename().string());
 		return false;
 	}
 
@@ -292,17 +300,12 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 	{
 		line_serialize::parser par;
 		std::string_view line;
-		if (auto r = lines.readline(); r) {
-			par.str(line = *r);
-		} else {
-			return false;
-		}
-		if (lines.istream_eof())
-			return false;
-		
+		if(auto r = lines.readline(); r) { par.str(line = *r); }
+		else { return false; }
+		if(lines.istream_eof()) return false;
+
 		std::string_view token;
-		if (!par.next(token))
-			return false;
+		if(!par.next(token)) return false;
 		// skip comment lines
 		if(token == "c"sv) { continue; }
 		// "p2p-xy is a warthog extended problem specification format
@@ -335,27 +338,23 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 	while(true)
 	{
 		line_serialize::parser par;
-		if (auto r = lines.readline(); r) {
-			par.str(*r);
-		} else {
-			return false;
-		}
-		if (lines.istream_eof())
-			break;
+		if(auto r = lines.readline(); r) { par.str(*r); }
+		else { return false; }
+		if(lines.istream_eof()) break;
 
 		std::string_view token;
-		if (!par.next(token))
-			return false;
-		if(token == "c"sv)
-			continue;
+		if(!par.next(token)) return false;
+		if(token == "c"sv) continue;
 
 		if(token == "q"sv || token == "s"sv)
 		{
 			dimacs_parser::experiment exp;
 
-			if (!par.next(exp.source))
+			if(!par.next(exp.source))
 			{
-				WARTHOG_GINFO_FMT("skipping invalid query in {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+				WARTHOG_GINFO_FMT(
+				    "skipping invalid query in {} of file \"{}\"",
+				    lines.get_line_num(), lines.get_filename().string());
 				continue;
 			}
 			exp.source -= id_offset;
@@ -363,9 +362,12 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 
 			if(p2p)
 			{
-				if (!par.next(exp.target))
+				if(!par.next(exp.target))
 				{
-					WARTHOG_GERROR_FMT("invalid query in problem file on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+					WARTHOG_GERROR_FMT(
+					    "invalid query in problem file on line {} of file "
+					    "\"{}\"",
+					    lines.get_line_num(), lines.get_filename().string());
 					return false;
 				}
 				exp.target -= id_offset;
@@ -377,7 +379,9 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 		}
 		else
 		{
-			WARTHOG_GINFO_FMT("skipping invalid query on line {} of file \"{}\"", lines.get_line_num(), lines.get_filename().string());
+			WARTHOG_GINFO_FMT(
+			    "skipping invalid query on line {} of file \"{}\"",
+			    lines.get_line_num(), lines.get_filename().string());
 		}
 	}
 	return true;

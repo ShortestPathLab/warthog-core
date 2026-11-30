@@ -208,22 +208,23 @@ public:
 };
 
 /// @brief will automatically call close on destruction
-template <typename T>
+template<typename T>
 class auto_close
 {
 	T* file;
 
-	auto_close(T& f) : file(&f)
-	{ }
+	auto_close(T& f) : file(&f) { }
 	~auto_close()
 	{
-		if (file != nullptr) {
+		if(file != nullptr)
+		{
 			file->close();
 			file = nullptr;
 		}
 	}
 
-	void unlink()
+	void
+	unlink()
 	{
 		file = nullptr;
 	}

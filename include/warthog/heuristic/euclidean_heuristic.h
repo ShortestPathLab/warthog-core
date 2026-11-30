@@ -46,7 +46,9 @@ template<
 class euclidean_heuristic
 {
 public:
-	constexpr euclidean_heuristic(auto&& crd, GetXY&& xy = GetXY()) : coords_(std::move(crd)), getxy_(std::move(xy)) { }
+	constexpr euclidean_heuristic(auto&& crd, GetXY&& xy = GetXY())
+	    : coords_(std::move(crd)), getxy_(std::move(xy))
+	{ }
 
 	~euclidean_heuristic() { }
 
@@ -116,8 +118,6 @@ private:
 	CoordArray coords_;
 	GetXY getxy_;
 };
-
-
 
 } // namespace warthog::heuristic
 

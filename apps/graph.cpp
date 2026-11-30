@@ -26,7 +26,6 @@
 #undef WARTHOG_POSTHOC
 #endif
 
-
 #ifdef WARTHOG_POSTHOC
 #include <warthog/io/grid_trace.h>
 #endif
@@ -99,8 +98,8 @@ help(std::ostream& out)
 /// @brief general wrapper around dimics
 struct dimics_scenario
 {
-	using graph_type
-	    = warthog::domain::static_adj_graph32<warthog::graph::e_out, warthog::grid::spoint32, uint32_t>;
+	using graph_type = warthog::domain::static_adj_graph32<
+	    warthog::graph::e_out, warthog::grid::spoint32, uint32_t>;
 
 	warthog::io::dimacs_parser parser;
 	graph_type graph;

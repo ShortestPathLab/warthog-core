@@ -40,25 +40,21 @@ public:
 		uint32_t head_id_;
 		uint32_t weight_;
 
-		template <graph::edge_val D>
-		uint32_t end_id() const noexcept
+		template<graph::edge_val D>
+		uint32_t
+		end_id() const noexcept
 		{
 			static_assert(D == graph::e_in || D == graph::e_out);
-			if constexpr (D == graph::e_in) {
-				return head_id_;
-			} else {
-				return tail_id_;
-			}
+			if constexpr(D == graph::e_in) { return head_id_; }
+			else { return tail_id_; }
 		}
-		template <graph::edge_val D>
-		uint32_t& end_id() noexcept
+		template<graph::edge_val D>
+		uint32_t&
+		end_id() noexcept
 		{
 			static_assert(D == graph::e_in || D == graph::e_out);
-			if constexpr (D == graph::e_in) {
-				return head_id_;
-			} else {
-				return tail_id_;
-			}
+			if constexpr(D == graph::e_in) { return head_id_; }
+			else { return tail_id_; }
 		}
 
 		bool
@@ -187,7 +183,6 @@ public:
 	}
 
 private:
-
 	void
 	init();
 	bool
@@ -203,19 +198,21 @@ private:
 	std::string gr_file_;
 };
 
-
-/// TODO: need features from other branches, help with control over Label and assigning to in dimics_to_graph
+/// TODO: need features from other branches, help with control over Label and
+/// assigning to in dimics_to_graph
 
 template<
-    graph::edge_val GraphDir, size_t MaxV, size_t MaxE, typename LabelVertex, typename LabelOut, typename LabelIn>
+    graph::edge_val GraphDir, size_t MaxV, size_t MaxE, typename LabelVertex,
+    typename LabelOut, typename LabelIn>
     requires((GraphDir & graph::e_out) != 0)
 void
 dimics_to_graph(
     const dimacs_parser& dimic,
-    domain::static_adj_graph<GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>& graph)
+    domain::static_adj_graph<
+        GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>& graph)
 {
-	using graph_type
-	    = domain::static_adj_graph<GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>;
+	using graph_type = domain::static_adj_graph<
+	    GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>;
 	auto nodes = dimic.nodes();
 	// edges copied to enable sorting
 	std::vector edges(dimic.edges().begin(), dimic.edges().end());
@@ -226,41 +223,45 @@ dimics_to_graph(
 	uint32_t edge_at = 0;
 
 	// insert either e_out or e_in edges based on template
-	auto edge_insert = [&]<graph::edge_val E>(std::integral_constant<graph::edge_val, E>)
-	{
+	auto edge_insert = [&]<graph::edge_val E>(
+	                       std::integral_constant<graph::edge_val, E>) {
 		constexpr auto Ei = invert_edge(E);
 		using L = std::conditional_t<E == graph::e_in, LabelIn, LabelOut>;
-		std::ranges::sort(
-			edges, {}, [](const auto& e) noexcept { return e.template end_id<Ei>(); });
+		std::ranges::sort(edges, {}, [](const auto& e) noexcept {
+			return e.template end_id<Ei>();
+		});
 		for(auto const node_edges : edges
-				| std::views::chunk_by([](const auto& a, const auto& b) noexcept {
-										return a.template end_id<Ei>() == b.template end_id<Ei>();
-									}))
+		        | std::views::chunk_by([](const auto& a,
+		                                  const auto& b) noexcept {
+			                            return a.template end_id<Ei>()
+			                                == b.template end_id<Ei>();
+		                            }))
 		{
 			uint32_t node_id = begin(node_edges)->template end_id<Ei>() - 1;
 			// any skipped node will have zero edges
 			auto& vtx_ed = vertex_node_edges<graph::e_out>(nd_vtx[node_id]);
 			uint32_t ie  = size(node_edges);
-			vtx_ed.start = static_cast<typename graph_type::edge_index>(edge_at);
-			vtx_ed.count = ie;
+			vtx_ed.start
+			    = static_cast<typename graph_type::edge_index>(edge_at);
+			vtx_ed.count      = ie;
 			const auto vtx_st = vtx_ed;
 
 			auto ed_to = edge_range_mut<E>(graph, vtx_st);
 			for(uint32_t i = 0; i < ie; ++i)
 			{
 				ed_to[i] = static_cast<typename graph_type::vertex_index>(
-						edges[edge_at + i].template end_id<E>() - 1);
+				    edges[edge_at + i].template end_id<E>() - 1);
 				if constexpr(!std::same_as<L, void>)
 				{
 					if constexpr(std::assignable_from<L&, uint32_t>)
 					{
 						edge_range_mut<E, graph::label>(graph, vtx_st)[i]
-							= edges[edge_at + i].weight_;
+						    = edges[edge_at + i].weight_;
 					}
 					else
 					{
 						edge_range_mut<E, graph::label>(graph, vtx_st)[i]
-							= static_cast<L>(edges[edge_at + i].weight_);
+						    = static_cast<L>(edges[edge_at + i].weight_);
 					}
 				}
 			}
@@ -268,23 +269,28 @@ dimics_to_graph(
 		}
 	};
 
-	if constexpr (graph_type::graph_label_out()) {
+	if constexpr(graph_type::graph_label_out())
+	{
 		edge_insert(std::integral_constant<graph::edge_val, graph::e_out>());
 	}
-	if constexpr (graph_type::graph_label_in()) {
+	if constexpr(graph_type::graph_label_in())
+	{
 		edge_insert(std::integral_constant<graph::edge_val, graph::e_in>());
 	}
 
-	if constexpr (graph_type::graph_label_vertex()) {
+	if constexpr(graph_type::graph_label_vertex())
+	{
 		// add vertex labels if able
 		using std::get;
-		constexpr bool is_assign = requires (LabelVertex& v, uint32_t cost) {
+		constexpr bool is_assign = requires(LabelVertex& v, uint32_t cost) {
 			get<0>(v) = cost;
 			get<1>(v) = cost;
 		};
-		if constexpr (is_assign)
+		if constexpr(is_assign)
 		{
-			for (auto&& [label,node] : std::views::zip(vertex_range_mut<graph::label>(graph), nodes)) {
+			for(auto&& [label, node] :
+			    std::views::zip(vertex_range_mut<graph::label>(graph), nodes))
+			{
 				get<0>(label) = node.x_;
 				get<1>(label) = node.y_;
 			}

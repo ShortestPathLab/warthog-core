@@ -6,19 +6,20 @@
 /// Generic graph features.
 ///
 /// While access can be done with functions inside class,
-/// the more generic interface for the graph is with accessor functions in the same namespace as the graph,
-/// and is the  preferred method of access.
-/// Append _mut to function name to return a non-const result to graph data.
+/// the more generic interface for the graph is with accessor functions in the
+/// same namespace as the graph, and is the  preferred method of access. Append
+/// _mut to function name to return a non-const result to graph data.
 ///
 /// DIR = graph::e_out|e_in -> extract out or in edge data.
-/// TYPE = graph::linkage|label -> extract linkage or label data, default linkage.
-/// vertex_identify = vertex_index | vertex_type | vertex_edges_type.
+/// TYPE = graph::linkage|label -> extract linkage or label data, default
+/// linkage. vertex_identify = vertex_index | vertex_type | vertex_edges_type.
 ///
 /// std::span<?> vertex_range<TYPE>(G) -> return all vertices TYPE
 /// ?& vertex_at<DIR,TYPE>(G, vertex_index i) -> return vertex i
 /// std::span<?> edge_range<DIR,TYPE>(G, vertex_identify) -> edges
-/// std::span<?> vertex_range<graph::e_out|e_in,graph::linkage|label>(G, vertex_identify)
-/// std::span<?> vertex_range<graph::e_out|e_in,graph::linkage|label>(G, vertex_identify)
+/// std::span<?> vertex_range<graph::e_out|e_in,graph::linkage|label>(G,
+/// vertex_identify) std::span<?>
+/// vertex_range<graph::e_out|e_in,graph::linkage|label>(G, vertex_identify)
 ///
 /// @author Ryan Hechenberger
 /// @date 2026-11-11
@@ -27,9 +28,9 @@
 
 #include <warthog/util/numeric.h>
 
+#include <cassert>
 #include <limits>
 #include <memory>
-#include <cassert>
 
 namespace warthog::graph
 {
@@ -45,7 +46,8 @@ enum edge_val : uint8_t
 	e_both = e_out | e_in,
 };
 
-constexpr edge_val invert_edge(edge_val a) noexcept
+constexpr edge_val
+invert_edge(edge_val a) noexcept
 {
 	assert(a == e_out || a == e_in);
 	return static_cast<edge_val>(a ^ e_both);
@@ -54,15 +56,17 @@ constexpr edge_val invert_edge(edge_val a) noexcept
 enum data_level : uint8_t
 {
 	linkage, ///< for vertex give edges, for edge give other end
-	label ///< label data information
+	label    ///< label data information
 };
 
-struct vertex_index_tag {};
+struct vertex_index_tag
+{ };
 /// @brief vertex index
 template<typename vertex_id>
 using vertex_index = identity_base<vertex_index_tag, vertex_id>;
 
-struct edge_index_tag {};
+struct edge_index_tag
+{ };
 /// @brief edge index
 template<typename edge_id>
 using edge_index = identity_base<edge_index_tag, edge_id>;
