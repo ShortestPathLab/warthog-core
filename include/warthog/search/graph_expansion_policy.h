@@ -4,8 +4,7 @@
 /// @file graph_expansion_policy.h
 ///
 /// An ExpansionPolicy for generic graphs.
-/// Supports a generic graph class that uses accessor functions
-/// as outlined in <warthog/domain/graph.h>.
+/// Supports a generic graph class that uses accessor functions.
 ///
 /// @author Ryan Hechenberger
 /// @date 2026-11-20
@@ -44,6 +43,7 @@ template<typename G>
 class graph_expansion_policy_base : public expansion_policy
 {
 public:
+	using vertex_id = typename G::vertex_index;
 	graph_expansion_policy_base(G* map)
 	    : expansion_policy(map != nullptr ? map->vertices() : 0), map_(map)
 	{ }
@@ -100,6 +100,8 @@ template<typename G, typename CostConv>
 class graph_expansion_policy : public graph_expansion_policy_base<G>
 {
 public:
+	using typename graph_expansion_policy_base<G>::vertex_id;
+
 	graph_expansion_policy(G* map, CostConv&& conv = CostConv())
 	    : graph_expansion_policy_base<G>(map), cost_conv(std::move(conv))
 	{ }
@@ -124,7 +126,7 @@ graph_expansion_policy<G, CostConv>::expand(
 {
 	this->reset();
 
-	uint32_t cid = static_cast<uint32_t>(current->get_id());
+	vertex_id cid = static_cast<vertex_id>(current->get_id());
 
 	if constexpr(std::invocable<CostConv&>)
 	{

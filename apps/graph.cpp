@@ -3,7 +3,7 @@
 // Pulls together a variety of different algorithms
 // for pathfinding on grid graphs.
 //
-// @author: dharabor
+// @author: dharabor Ryan Hechenberger
 // @created: 2016-11-23
 //
 
@@ -20,6 +20,12 @@
 #include <warthog/search/unidirectional_search.h>
 #include <warthog/util/pqueue.h>
 #include <warthog/util/string.h>
+
+#ifdef WARTHOG_POSTHOC
+/// TODO: integrate posthoc into graphs
+#undef WARTHOG_POSTHOC
+#endif
+
 
 #ifdef WARTHOG_POSTHOC
 #include <warthog/io/grid_trace.h>
