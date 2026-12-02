@@ -64,7 +64,7 @@ target_link_libraries(warthog_app PUBLIC warthog::apps)
 
 add_executable(warthog_graph)
 add_executable(warthog::graph ALIAS warthog_graph)
-set_target_properties(warthog_graph PROPERTIES OUTPUT_NAME "graph")
+set_target_properties(warthog_graph PROPERTIES OUTPUT_NAME "graphog")
 target_link_libraries(warthog_graph PUBLIC warthog::apps)
 
 add_subdirectory(src)
