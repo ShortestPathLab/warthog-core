@@ -6,7 +6,7 @@
 /// A parser for reading road networks of the type
 /// used at the 9th DIMACS competition.
 ///
-/// @author dharabor
+/// @author dharabor & Ryan Hechenberger
 /// @date 2015-01-08
 
 #include <warthog/forward.h>
@@ -87,67 +87,70 @@ public:
 	dimacs_parser(const char* co_file, const char* gr_file);
 	~dimacs_parser();
 
-	// load up a DIMACS file (gr or co)
-	// NB: upon invocation, this operation will discard all current nodes
-	// (or edges, depending on the type of file passed for loading) and
-	// THEN attempt to load new data.
+	/// load up a DIMACS file (gr or co)
+	/// NB: upon invocation, this operation will discard all current nodes
+	/// (or edges, depending on the type of file passed for loading) and
+	/// THEN attempt to load new data.
 	bool
 	load_graph(std::string_view dimacs_file);
 
 	bool
 	load_instance(std::string_view dimacs_file);
 
-	dimacs_parser::node&
-	get_node(uint32_t id);
-
-	dimacs_parser::node&
-	get_dimacs_node(uint32_t id);
-
-	inline uint32_t
-	get_num_nodes()
+	/// @return internal number of dimacs nodes as reported in gr file, should be 1 less than nodes().size() if co file was loaded
+	uint32_t
+	get_num_nodes() const noexcept
 	{
-		return (uint32_t)nodes_.size();
+		return num_nodes_;
 	}
 
-	inline uint32_t
-	get_num_edges()
+	/// @return total number of edges in graph, as reported in gr file
+	uint32_t
+	get_num_edges() const noexcept
 	{
-		return (uint32_t)edges_.size();
+		return num_edges_;
 	}
 
+	/// @return node with x_ and y_ coordinate, return empty span if no co file was loaded
 	std::span<const dimacs_parser::node>
 	nodes() const noexcept
 	{
 		return nodes_;
 	}
+	/// @return node with x_ and y_ coordinate, return empty span if no co file was loaded
 	std::span<dimacs_parser::node>
 	nodes_mut() noexcept
 	{
 		return nodes_;
 	}
 
+	/// @return all edges as presented in gr file, or order guarantee
 	std::span<const dimacs_parser::edge>
 	edges() const noexcept
 	{
 		return edges_;
 	}
+	/// @return all edges as presented in gr file, or order guarantee
 	std::span<dimacs_parser::edge>
 	edges_mut() noexcept
 	{
 		return edges_;
 	}
 
+	/// @return all experiments, as seen in a loaded p2p, empty if not loaded
 	std::span<const dimacs_parser::experiment>
 	experiments() const noexcept
 	{
 		return experiments_;
 	}
+	/// @return all experiments, as seen in a loaded p2p, empty if not loaded
 	std::span<dimacs_parser::experiment>
 	experiments_mut() noexcept
 	{
 		return experiments_;
 	}
 
+	/// @return number of experiments
 	inline uint32_t
 	num_experiments()
 	{
@@ -193,20 +196,22 @@ private:
 	std::vector<dimacs_parser::node> nodes_;
 	std::vector<dimacs_parser::edge> edges_;
 	std::vector<dimacs_parser::experiment> experiments_;
-	std::string problemfile_;
-	std::string co_file_;
-	std::string gr_file_;
+	uint32_t num_nodes_ = 0;
+	uint32_t num_edges_ = 0;
+	std::filesystem::path problemfile_;
+	std::filesystem::path co_file_;
+	std::filesystem::path gr_file_;
 };
 
 /// TODO: need features from other branches, help with control over Label and
-/// assigning to in dimics_to_graph
+/// assigning to in dimacs_to_graph
 
 template<
     graph::edge_val GraphDir, size_t MaxV, size_t MaxE, typename LabelVertex,
     typename LabelOut, typename LabelIn>
     requires((GraphDir & graph::e_out) != 0)
-void
-dimics_to_graph(
+bool
+dimacs_to_graph(
     const dimacs_parser& dimic,
     domain::static_adj_graph<
         GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>& graph)
@@ -216,7 +221,7 @@ dimics_to_graph(
 	auto nodes = dimic.nodes();
 	// edges copied to enable sorting
 	std::vector edges(dimic.edges().begin(), dimic.edges().end());
-	graph.setup(nodes.size(), edges.size());
+	graph.setup(dimic.get_num_nodes() + 1, edges.size());
 
 	// setup edges
 	auto nd_vtx      = graph.vertex_all_mut();
@@ -237,7 +242,7 @@ dimics_to_graph(
 			                                == b.template end_id<Ei>();
 		                            }))
 		{
-			uint32_t node_id = begin(node_edges)->template end_id<Ei>() - 1;
+			uint32_t node_id = begin(node_edges)->template end_id<Ei>();
 			// any skipped node will have zero edges
 			auto& vtx_ed = vertex_node_edges<graph::e_out>(nd_vtx[node_id]);
 			uint32_t ie  = size(node_edges);
@@ -250,7 +255,7 @@ dimics_to_graph(
 			for(uint32_t i = 0; i < ie; ++i)
 			{
 				ed_to[i] = static_cast<typename graph_type::vertex_index>(
-				    edges[edge_at + i].template end_id<E>() - 1);
+				    edges[edge_at + i].template end_id<E>());
 				if constexpr(!std::same_as<L, void>)
 				{
 					if constexpr(std::assignable_from<L&, uint32_t>)
@@ -280,22 +285,30 @@ dimics_to_graph(
 
 	if constexpr(graph_type::graph_label_vertex())
 	{
-		// add vertex labels if able
-		using std::get;
-		constexpr bool is_assign = requires(LabelVertex& v, uint32_t cost) {
-			get<0>(v) = cost;
-			get<1>(v) = cost;
-		};
-		if constexpr(is_assign)
-		{
-			for(auto&& [label, node] :
-			    std::views::zip(vertex_range_mut<graph::label>(graph), nodes))
+		if (!nodes.empty()) {
+			if (nodes.size() != dimic.get_num_nodes() + 1) {
+				WARTHOG_GERROR_FMT("dimacs_to_graph mismatch in nodes {} != {}+1", nodes.size(), dimic.get_num_nodes());
+				return false;
+			}
+			// add vertex labels if able
+			using std::get;
+			constexpr bool is_assign = requires(LabelVertex& v, uint32_t cost) {
+				get<0>(v) = cost;
+				get<1>(v) = cost;
+			};
+			if constexpr(is_assign)
 			{
-				get<0>(label) = node.x_;
-				get<1>(label) = node.y_;
+				for(auto&& [label, node] :
+					std::views::zip(vertex_range_mut<graph::label>(graph), nodes))
+				{
+					get<0>(label) = node.x_;
+					get<1>(label) = node.y_;
+				}
 			}
 		}
 	}
+
+	return true;
 }
 
 } // warthog::io

@@ -95,8 +95,8 @@ help(std::ostream& out)
 #define WARTHOG_POSTHOC_DO(f)
 #endif
 
-/// @brief general wrapper around dimics
-struct dimics_scenario
+/// @brief general wrapper around dimacs
+struct dimacs_scenario
 {
 	using graph_type = warthog::domain::static_adj_graph32<
 	    warthog::graph::e_out, warthog::grid::spoint32, uint32_t>;
@@ -107,14 +107,14 @@ struct dimics_scenario
 	void
 	setup_graph()
 	{
-		dimics_to_graph(parser, graph);
+		dimacs_to_graph(parser, graph);
 	}
 };
 
 template<typename Search>
 int
 run_experiments(
-    Search& algo, std::string alg_name, dimics_scenario& scen, bool verbose,
+    Search& algo, std::string alg_name, dimacs_scenario& scen, bool verbose,
     [[maybe_unused]] bool checkopt, std::ostream& out)
 {
 	WARTHOG_GINFO_FMT("start search with algorithm {}", alg_name);
@@ -196,10 +196,10 @@ run_experiments(
 }
 
 int
-run_astar(dimics_scenario& scenmgr, std::string alg_name)
+run_astar(dimacs_scenario& scenmgr, std::string alg_name)
 {
 	warthog::search::graph_expansion_policy<
-	    dimics_scenario::graph_type, warthog::search::get_graph_cost_cast>
+	    dimacs_scenario::graph_type, warthog::search::get_graph_cost_cast>
 	    expander(&scenmgr.graph);
 	// warthog::heuristic::zero_heuristic heuristic;
 	warthog::heuristic::euclidean_heuristic heuristic(
@@ -216,10 +216,10 @@ run_astar(dimics_scenario& scenmgr, std::string alg_name)
 }
 
 int
-run_dijkstra(dimics_scenario& scenmgr, std::string alg_name)
+run_dijkstra(dimacs_scenario& scenmgr, std::string alg_name)
 {
 	warthog::search::graph_expansion_policy<
-	    dimics_scenario::graph_type, warthog::search::get_graph_cost_cast>
+	    dimacs_scenario::graph_type, warthog::search::get_graph_cost_cast>
 	    expander(&scenmgr.graph);
 	warthog::heuristic::zero_heuristic heuristic;
 	warthog::util::pqueue_min open;
@@ -290,32 +290,32 @@ main(int argc, char** argv)
 	}
 
 	// load up the instances
-	dimics_scenario dimics;
+	dimacs_scenario dimacs;
 
-	if(!dimics.parser.load_graph(graphfile.c_str()))
+	if(!dimacs.parser.load_graph(graphfile.c_str()))
 	{
-		WARTHOG_GCRIT("graph file failed to load dimics");
+		WARTHOG_GCRIT("graph file failed to load dimacs");
 		return (int)std::errc::io_error;
 	}
 	if(coordfile != "")
 	{
-		if(!dimics.parser.load_graph(coordfile.c_str()))
+		if(!dimacs.parser.load_graph(coordfile.c_str()))
 		{
-			WARTHOG_GCRIT("coord file failed to load dimics");
+			WARTHOG_GCRIT("coord file failed to load dimacs");
 			return (int)std::errc::io_error;
 		}
 	}
 
-	if(!dimics.parser.load_instance(sfile.c_str()))
+	if(!dimacs.parser.load_instance(sfile.c_str()))
 	{
-		WARTHOG_GCRIT("scenario file failed to load dimics");
+		WARTHOG_GCRIT("scenario file failed to load dimacs");
 		return (int)std::errc::io_error;
 	}
 
-	dimics.setup_graph();
+	dimacs.setup_graph();
 
-	if(alg == "astar") { return run_astar(dimics, "astar"); }
-	else if(alg == "dijkstra") { return run_dijkstra(dimics, "dijkstra"); }
+	if(alg == "astar") { return run_astar(dimacs, "astar"); }
+	else if(alg == "dijkstra") { return run_dijkstra(dimacs, "dijkstra"); }
 	WARTHOG_GCRIT_FMT("invalid search algorithm: ", alg);
 	return (int)std::errc::invalid_argument;
 }

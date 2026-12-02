@@ -40,18 +40,6 @@ void
 dimacs_parser::init()
 { }
 
-dimacs_parser::node&
-dimacs_parser::get_node(uint32_t id)
-{
-	return nodes_.at(id);
-}
-
-dimacs_parser::node&
-dimacs_parser::get_dimacs_node(uint32_t id)
-{
-	return nodes_.at(id - 1);
-}
-
 bool
 dimacs_parser::load_graph(std::string_view filename)
 {
@@ -98,6 +86,8 @@ dimacs_parser::load_graph(std::string_view filename)
 				edges_.reserve(tmp_num_edges);
 				retval = load_gr_file(lines);
 				if(!retval) return false;
+				num_nodes_ = tmp_num_nodes;
+				num_edges_ = tmp_num_edges;
 				gr_file_ = filename;
 				assert(tmp_num_edges == get_num_edges());
 				break;
@@ -162,6 +152,7 @@ dimacs_parser::load_co_file(line_serialize& lines)
 
 	if(!lines.can_read()) return false;
 	nodes_.clear();
+	nodes_.push_back(node{}); // fix to 1-index
 	bool all_good = true;
 	while(all_good)
 	{
@@ -279,10 +270,10 @@ bool
 dimacs_parser::load_instance(std::string_view dimacs_file)
 {
 	using namespace std::string_view_literals;
-	problemfile_ = std::string(dimacs_file);
+	problemfile_ = dimacs_file;
 
 	line_serialize lines;
-	lines.set_filename(problemfile_);
+	lines.set_filename(std::filesystem::path(problemfile_));
 	if(!lines.open_read())
 	{
 		WARTHOG_GERROR_FMT(
