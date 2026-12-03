@@ -109,15 +109,8 @@ help(std::ostream& out)
 	    << "Currently recognised values for [alg]:\n"
 	    << "\tastar, dijkstra\n"
 	    << "Currently recognised [dist-type] values:\n"
-	    << "\t"
-	       "euclidean, "
-	       "spherical, "
-	       "great_circle, "
-	       "vincenty, "
-	       "exact, "
-	       "haversine, "
-	       "fast, "
-	       "approx\n";
+	    << "\teuclidean, spherical, great_circle, vincenty, exact, "
+		   "haversine, fast, approx\n";
 }
 
 #ifdef WARTHOG_POSTHOC
