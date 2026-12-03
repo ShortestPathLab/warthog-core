@@ -11,8 +11,8 @@
 #include <warthog/constants.h>
 
 #include "heuristic_value.h"
-#include <warthog/util/template.h>
 #include <warthog/geometry/geography.h>
+#include <warthog/util/template.h>
 
 #include <cmath>
 #include <concepts>
@@ -22,7 +22,7 @@
 namespace warthog::heuristic
 {
 
-template <typename BaseGet = void>
+template<typename BaseGet = void>
 struct dimacs_to_latlon : BaseGet
 {
 	using BaseGet::BaseGet;
@@ -32,22 +32,26 @@ struct dimacs_to_latlon : BaseGet
 	{
 		auto c2 = BaseGet::operator()(c);
 		using std::get;
-		return std::tuple(get<0>(c2) * warthog::DIMACS_RATIO_INV, get<1>(c2) * warthog::DIMACS_RATIO_INV);
+		return std::tuple(
+		    get<0>(c2) * warthog::DIMACS_RATIO_INV,
+		    get<1>(c2) * warthog::DIMACS_RATIO_INV);
 	}
 };
-template <>
+template<>
 struct dimacs_to_latlon<void>
 {
 	constexpr auto
 	operator()(const auto& c) const noexcept
 	{
 		using std::get;
-		return std::tuple(get<0>(c) * warthog::DIMACS_RATIO_INV, get<1>(c) * warthog::DIMACS_RATIO_INV);
+		return std::tuple(
+		    get<0>(c) * warthog::DIMACS_RATIO_INV,
+		    get<1>(c) * warthog::DIMACS_RATIO_INV);
 	}
 };
 
 template<
-	geometry::gps_distance D,
+    geometry::gps_distance D,
     typename CoordArray = std::span<const grid::spoint32>,
     typename GetXY      = dimacs_to_latlon<>>
 class great_distance_heuristic

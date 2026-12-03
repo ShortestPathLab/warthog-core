@@ -24,7 +24,7 @@ enum class gps_distance
 	exact,
 	haversine,
 	fast,
-    approx,
+	approx,
 };
 
 /// @brief Compute distance using a Spherical Earth projected to a plane
@@ -35,8 +35,8 @@ spherical_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 double
 great_circle_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 
-/// @brief Compute the distance between two points using (a special case of) the
-/// Vincenty formula.
+/// @brief Compute the distance between two points using (a special case of)
+/// the Vincenty formula.
 double
 vincenty_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 
@@ -57,27 +57,39 @@ double
 haversine_approx(double lat_a, double lon_a, double lat_b, double lon_b);
 
 /// @brief Compute distance type template type
-template <gps_distance D>
+template<gps_distance D>
 double
 great_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 {
-    if constexpr (D == gps_distance::spherical) {
-        return spherical_distance(lat_a, lon_a, lat_b, lon_b);
-    } else if constexpr (D == gps_distance::great_circle) {
-        return great_circle_distance(lat_a, lon_a, lat_b, lon_b);
-    } else if constexpr (D == gps_distance::vincenty) {
-        return vincenty_distance(lat_a, lon_a, lat_b, lon_b);
-    } else if constexpr (D == gps_distance::exact) {
-        return exact_distance(lat_a, lon_a, lat_b, lon_b);
-    } else if constexpr (D == gps_distance::haversine) {
-        return haversine(lat_a, lon_a, lat_b, lon_b);
-    } else if constexpr (D == gps_distance::fast) {
-        return fast_haversine(lat_a, lon_a, lat_b, lon_b);
-    } else if constexpr (D == gps_distance::approx) {
-        return haversine_approx(lat_a, lon_a, lat_b, lon_b);
-    } else {
-        static_assert(false);
-    }
+	if constexpr(D == gps_distance::spherical)
+	{
+		return spherical_distance(lat_a, lon_a, lat_b, lon_b);
+	}
+	else if constexpr(D == gps_distance::great_circle)
+	{
+		return great_circle_distance(lat_a, lon_a, lat_b, lon_b);
+	}
+	else if constexpr(D == gps_distance::vincenty)
+	{
+		return vincenty_distance(lat_a, lon_a, lat_b, lon_b);
+	}
+	else if constexpr(D == gps_distance::exact)
+	{
+		return exact_distance(lat_a, lon_a, lat_b, lon_b);
+	}
+	else if constexpr(D == gps_distance::haversine)
+	{
+		return haversine(lat_a, lon_a, lat_b, lon_b);
+	}
+	else if constexpr(D == gps_distance::fast)
+	{
+		return fast_haversine(lat_a, lon_a, lat_b, lon_b);
+	}
+	else if constexpr(D == gps_distance::approx)
+	{
+		return haversine_approx(lat_a, lon_a, lat_b, lon_b);
+	}
+	else { static_assert(false); }
 }
 
 // Get the bearing from pos1 to pos2

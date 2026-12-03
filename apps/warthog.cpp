@@ -351,14 +351,22 @@ run_experiments(
 #endif
 		char value_buffer[64];
 		std::string_view value_view = "-";
-		if (auto r = warthog::util::to_chars_sig(+value_buffer, +value_buffer + 40, sol.sum_of_edge_costs_, 15); r.ec == std::errc{}) {
+		if(auto r = warthog::util::to_chars_sig(
+		       +value_buffer, +value_buffer + 40, sol.sum_of_edge_costs_, 15);
+		   r.ec == std::errc{})
+		{
 			value_view = std::string_view(+value_buffer, r.ptr - value_buffer);
 		}
 		char value2_buffer[64];
 		std::string_view value2_view = "-";
-		if (exp->distance()) {
-			if (auto r = warthog::util::to_chars_sig(+value2_buffer, +value2_buffer + 40, *exp->distance(), 15); r.ec == std::errc{}) {
-				value2_view = std::string_view(+value_buffer, r.ptr - value_buffer);
+		if(exp->distance())
+		{
+			if(auto r = warthog::util::to_chars_sig(
+			       +value2_buffer, +value2_buffer + 40, *exp->distance(), 15);
+			   r.ec == std::errc{})
+			{
+				value2_view
+				    = std::string_view(+value_buffer, r.ptr - value_buffer);
 			}
 		}
 		out << scen.run.get_experiment_at() << "\t"
@@ -368,8 +376,8 @@ run_experiments(
 		    << sol.met_.nodes_surplus_ << "\t" << sol.met_.heap_ops_ << "\t"
 		    << sol.met_.time_elapsed_nano_.count() << "\t"
 		    << (!sol.path_.empty() ? sol.path_.size() - 1 : 0) << "\t"
-		    << value_view << "\t" << value2_view
-			<< "\t" << scen.mgr->last_file_loaded() << std::endl;
+		    << value_view << "\t" << value2_view << "\t"
+		    << scen.mgr->last_file_loaded() << std::endl;
 
 		if(checkopt)
 		{

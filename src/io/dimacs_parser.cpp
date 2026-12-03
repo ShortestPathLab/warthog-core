@@ -88,7 +88,7 @@ dimacs_parser::load_graph(std::string_view filename)
 				if(!retval) return false;
 				num_nodes_ = tmp_num_nodes;
 				num_edges_ = tmp_num_edges;
-				gr_file_ = filename;
+				gr_file_   = filename;
 				assert(tmp_num_edges == get_num_edges());
 				break;
 			}

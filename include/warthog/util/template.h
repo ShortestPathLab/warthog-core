@@ -34,8 +34,7 @@ struct for_each_integer_sequence<std::integer_sequence<IST, Values...>>
 	static constexpr void
 	apply_if(IST value, TemplateFunc&& tfunc)
 	{
-		apply_if_void_<Values...>(
-			value, std::forward<TemplateFunc>(tfunc));
+		apply_if_void_<Values...>(value, std::forward<TemplateFunc>(tfunc));
 	}
 
 	template<typename Ret, typename TemplateFunc>
@@ -43,7 +42,7 @@ struct for_each_integer_sequence<std::integer_sequence<IST, Values...>>
 	apply_if(IST value, Ret&& no_match, TemplateFunc&& tfunc)
 	{
 		return apply_if_ret_<Ret, Values...>(
-			value, std::move(no_match), std::forward<TemplateFunc>(tfunc));
+		    value, std::move(no_match), std::forward<TemplateFunc>(tfunc));
 	}
 
 	// apply return
@@ -74,10 +73,7 @@ struct for_each_integer_sequence<std::integer_sequence<IST, Values...>>
 	static constexpr void
 	apply_if_void_(IST value, TemplateFunc&& tfunc)
 	{
-		if(Arg0 == value)
-		{
-			tfunc(std::integral_constant<IST, Arg0>());
-		}
+		if(Arg0 == value) { tfunc(std::integral_constant<IST, Arg0>()); }
 		else
 		{
 			return apply_if_void_<Args...>(
@@ -145,7 +141,7 @@ concept same_as_rmcvref
 struct empty
 { };
 
-template <typename T>
+template<typename T>
 using empty_passthrough = std::conditional_t<std::same_as<T, void>, empty, T>;
 
 } // namespace warthog::util

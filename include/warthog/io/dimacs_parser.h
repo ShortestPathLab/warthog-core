@@ -97,7 +97,8 @@ public:
 	bool
 	load_instance(std::string_view dimacs_file);
 
-	/// @return internal number of dimacs nodes as reported in gr file, should be 1 less than nodes().size() if co file was loaded
+	/// @return internal number of dimacs nodes as reported in gr file, should
+	/// be 1 less than nodes().size() if co file was loaded
 	uint32_t
 	get_num_nodes() const noexcept
 	{
@@ -111,13 +112,15 @@ public:
 		return num_edges_;
 	}
 
-	/// @return node with x_ and y_ coordinate, return empty span if no co file was loaded
+	/// @return node with x_ and y_ coordinate, return empty span if no co file
+	/// was loaded
 	std::span<const dimacs_parser::node>
 	nodes() const noexcept
 	{
 		return nodes_;
 	}
-	/// @return node with x_ and y_ coordinate, return empty span if no co file was loaded
+	/// @return node with x_ and y_ coordinate, return empty span if no co file
+	/// was loaded
 	std::span<dimacs_parser::node>
 	nodes_mut() noexcept
 	{
@@ -206,16 +209,17 @@ private:
 /// TODO: need features from other branches, help with control over Label and
 /// assigning to in dimacs_to_graph
 
-/// @brief Take the dimacs graph and convert to a user-provided static_adj_graph format.
-/// @param dimac 
-/// @param graph 
+/// @brief Take the dimacs graph and convert to a user-provided
+/// static_adj_graph format.
+/// @param dimac
+/// @param graph
 /// @return true on successful convert, false otherwise. it may throw on error.
 ///
 /// Fully convert to a static_adj_graph.
 /// Fills outbound/inbound edges as supported by graph.
-/// Will set LabelVertex the coords through get<0>(LabelVertex> and get<1>(LabelVertex) iff
-/// LabelVertex is not void and supports get functions, and dimac has coordinate data.
-/// Will set LabelOut/LabelIn if not void.
+/// Will set LabelVertex the coords through get<0>(LabelVertex> and
+/// get<1>(LabelVertex) iff LabelVertex is not void and supports get functions,
+/// and dimac has coordinate data. Will set LabelOut/LabelIn if not void.
 template<
     graph::edge_val GraphDir, size_t MaxV, size_t MaxE, typename LabelVertex,
     typename LabelOut, typename LabelIn>
@@ -228,14 +232,22 @@ dimacs_to_graph(
 {
 	using graph_type = domain::static_adj_graph<
 	    GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>;
-	
+
 	// check graph is large enough to hold dimacs graph
-	if (dimac.get_num_nodes() >= graph.max_vertices()) {
-		WARTHOG_GERROR_FMT("dimacs_to_graph: dimac contains more nodes ({}) than graph supports ({})", dimac.get_num_nodes(), graph.max_vertices());
+	if(dimac.get_num_nodes() >= graph.max_vertices())
+	{
+		WARTHOG_GERROR_FMT(
+		    "dimacs_to_graph: dimac contains more nodes ({}) than graph "
+		    "supports ({})",
+		    dimac.get_num_nodes(), graph.max_vertices());
 		return false;
 	}
-	if (dimac.get_num_edges() >= graph.max_edges()) {
-		WARTHOG_GERROR_FMT("dimacs_to_graph: dimac contains more edges ({}) than graph supports ({})", dimac.get_num_edges(), graph.max_edges());
+	if(dimac.get_num_edges() >= graph.max_edges())
+	{
+		WARTHOG_GERROR_FMT(
+		    "dimacs_to_graph: dimac contains more edges ({}) than graph "
+		    "supports ({})",
+		    dimac.get_num_edges(), graph.max_edges());
 		return false;
 	}
 	auto nodes = dimac.nodes();
@@ -305,21 +317,26 @@ dimacs_to_graph(
 
 	if constexpr(graph_type::graph_label_vertex())
 	{
-		if (!nodes.empty()) {
-			if (nodes.size() != dimac.get_num_nodes() + 1) {
-				WARTHOG_GERROR_FMT("dimacs_to_graph mismatch in nodes {} != {}+1", nodes.size(), dimac.get_num_nodes());
+		if(!nodes.empty())
+		{
+			if(nodes.size() != dimac.get_num_nodes() + 1)
+			{
+				WARTHOG_GERROR_FMT(
+				    "dimacs_to_graph mismatch in nodes {} != {}+1",
+				    nodes.size(), dimac.get_num_nodes());
 				return false;
 			}
 			// add vertex labels if able
 			using std::get;
-			constexpr bool is_assign = requires(LabelVertex& v, uint32_t cost) {
-				get<0>(v) = cost;
-				get<1>(v) = cost;
-			};
+			constexpr bool is_assign
+			    = requires(LabelVertex& v, uint32_t cost) {
+				      get<0>(v) = cost;
+				      get<1>(v) = cost;
+			      };
 			if constexpr(is_assign)
 			{
-				for(auto&& [label, node] :
-					std::views::zip(vertex_range_mut<graph::label>(graph), nodes))
+				for(auto&& [label, node] : std::views::zip(
+				        vertex_range_mut<graph::label>(graph), nodes))
 				{
 					get<0>(label) = node.x_;
 					get<1>(label) = node.y_;
