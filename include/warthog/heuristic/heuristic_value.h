@@ -100,7 +100,7 @@ struct heuristic_function_wrapper
 	size_t
 	mem() const noexcept
 	{
-		heuristic->mem();
+		return heuristic->mem();
 	}
 };
 
