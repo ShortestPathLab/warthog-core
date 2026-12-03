@@ -439,6 +439,20 @@ struct call_with_graph
 			return (int)std::errc::invalid_argument;
 		}
 
+		return std::visit<int>(
+		    [&](auto& graph) {
+			    return this->call_with_heuristic_graph_(
+			        graph, std::forward<RunFunctor>(f), scenmgr, alg_name);
+		    },
+		    G);
+	}
+
+	template<typename Graph, typename RunFunctor>
+	int
+	call_with_heuristic_graph_(
+	    Graph& graph, RunFunctor&& f, dimacs_scenario& scenmgr,
+	    std::string alg_name)
+	{
 		using gps = warthog::geometry::gps_distance;
 		using namespace warthog::heuristic;
 		std::variant<
@@ -452,28 +466,26 @@ struct call_with_graph
 		    great_distance_heuristic<gps::approx>>
 		    heuristic_data;
 		heuristic_function_wrapper hf;
-		graph_double* graph = &std::get<graph_double>(G);
 
 		// create heuristic wrapper
 		if(h_function == distance_type::euclidean)
 		{
 			hf = heuristic_function_wrapper(
 			    &heuristic_data.emplace<euclidean_heuristic<>>(
-			        vertex_range<warthog::graph::label>(*graph)));
+			        vertex_range<warthog::graph::label>(graph)));
 		}
 		else
 		{
 			auto r = warthog::util::choose_integer_sequence<
 			    std::expected<bool, std::errc>, distance_type_gps_list>(
 			    h_function,
-			    [this, &heuristic_data, &hf,
-			     graph](auto dist_val) -> std::expected<bool, std::errc> {
+			    [&](auto dist_val) -> std::expected<bool, std::errc> {
 				    constexpr distance_type D = decltype(dist_val)::value;
 				    constexpr warthog::geometry::gps_distance Dg
 				        = dist_type_to_gps(D);
 				    hf = heuristic_function_wrapper(
 				        &heuristic_data.emplace<great_distance_heuristic<Dg>>(
-				            vertex_range<warthog::graph::label>(*graph)));
+				            vertex_range<warthog::graph::label>(graph)));
 				    return true;
 			    },
 			    false);
@@ -486,8 +498,7 @@ struct call_with_graph
 			    alg_name, h_function_name);
 			return (int)std::errc::invalid_argument;
 		}
-		return std::visit<int>(
-		    [&](auto& graph) { return f(graph, hf, scenmgr, alg_name); }, G);
+		return f(graph, hf, scenmgr, alg_name);
 	}
 
 	template<typename RunFunctor>
