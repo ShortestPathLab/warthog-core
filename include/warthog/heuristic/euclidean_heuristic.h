@@ -57,7 +57,7 @@ public:
 		{
 			int64_t dx = (int64_t)x - (int64_t)x2;
 			dx         = dx * dx;
-			int64_t dy = (int64_t)x - (int64_t)x2;
+			int64_t dy = (int64_t)y - (int64_t)y2;
 			dy         = dy * dy;
 			return std::sqrt(
 			    static_cast<double>(dx) + static_cast<double>(dy));
