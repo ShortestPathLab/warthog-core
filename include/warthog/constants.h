@@ -152,7 +152,8 @@ constexpr cost_t COST_MIN = std::numeric_limits<cost_t>::max();
 constexpr uint32_t FNV32_offset_basis = 2166136261;
 constexpr uint32_t FNV32_prime        = 16777619;
 
-constexpr double DIMACS_RATIO = 1e6;
+constexpr double DIMACS_RATIO     = 1.0e6;
+constexpr double DIMACS_RATIO_INV = 1.0e-6;
 
 }
 

@@ -65,6 +65,89 @@ struct heuristic_value
 	std::vector<pack_id>* ub_path_ = nullptr;
 };
 
+template<typename H = void>
+struct heuristic_function_wrapper
+{
+	H* heuristic = nullptr;
+
+	heuristic_function_wrapper() = default;
+	heuristic_function_wrapper(H* l_heuristic) : heuristic(l_heuristic) { }
+	heuristic_function_wrapper(const heuristic_function_wrapper&) = default;
+
+	static void
+	get_h(void* heu_inst, heuristic_value* hv)
+	{
+		assert(heu_inst != nullptr);
+		static_cast<H*>(heu_inst)->h(hv);
+	}
+
+	void
+	h(heuristic_value* hv)
+	{
+		assert(heuristic != nullptr);
+		heuristic->h(hv);
+	}
+
+	heuristic_function_wrapper&
+	operator=(H& l_heuristic)
+	{
+		heuristic = &l_heuristic;
+		return *this;
+	}
+
+	operator bool() const noexcept { return heuristic != nullptr; }
+
+	size_t
+	mem() const noexcept
+	{
+		return heuristic->mem();
+	}
+};
+
+template<>
+struct heuristic_function_wrapper<void>
+{
+	using h_func         = void(void*, heuristic_value*);
+	h_func* heu_function = nullptr;
+	void* heuristic      = nullptr;
+
+	heuristic_function_wrapper()                                  = default;
+	heuristic_function_wrapper(const heuristic_function_wrapper&) = default;
+	template<typename H>
+	explicit heuristic_function_wrapper(
+	    heuristic_function_wrapper<H> typed_wrapper)
+	    : heu_function(&heuristic_function_wrapper<H>::get_h),
+	      heuristic(typed_wrapper.heuristic)
+	{ }
+
+	void
+	h(heuristic_value* hv)
+	{
+		assert(heu_function != nullptr);
+		(*heu_function)(heuristic, hv);
+	}
+
+	template<typename H>
+	heuristic_function_wrapper&
+	operator=(heuristic_function_wrapper<H> typed_wrapper)
+	{
+		(*this) = heuristic_function_wrapper(typed_wrapper);
+		return *this;
+	}
+
+	operator bool() const noexcept { return heu_function != nullptr; }
+
+	/// @brief no way to easily return mem without including extra pointer, so
+	/// return 0
+	size_t
+	mem() const noexcept
+	{
+		return 0;
+	}
+};
+
+using generic_heuristic_function_wrapper = heuristic_function_wrapper<void>;
+
 } // namespace warthog::heuristic
 
 #endif // WARTHOG_HEURISTIC_HEURISTIC_VALUE_H

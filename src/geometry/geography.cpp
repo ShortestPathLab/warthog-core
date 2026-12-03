@@ -351,15 +351,15 @@ double
 get_bearing_xy(uint32_t lat1, uint32_t lng1, uint32_t lat2, uint32_t lng2)
 {
 	return get_bearing(
-	    lat1 / warthog::DIMACS_RATIO, lng1 / warthog::DIMACS_RATIO,
-	    lat2 / warthog::DIMACS_RATIO, lng2 / warthog::DIMACS_RATIO);
+	    lat1 * warthog::DIMACS_RATIO_INV, lng1 * warthog::DIMACS_RATIO_INV,
+	    lat2 * warthog::DIMACS_RATIO_INV, lng2 * warthog::DIMACS_RATIO_INV);
 }
 
 double
 true_bearing_xy(uint32_t lng, uint32_t lat)
 {
 	return true_bearing(
-	    lat / warthog::DIMACS_RATIO, lng / warthog::DIMACS_RATIO);
+	    lat * warthog::DIMACS_RATIO_INV, lng * warthog::DIMACS_RATIO_INV);
 }
 
 double
@@ -368,9 +368,9 @@ get_angle_xy(
     uint32_t lat_c, uint32_t lng_c)
 {
 	return get_angle(
-	    lat_a / warthog::DIMACS_RATIO, lng_a / warthog::DIMACS_RATIO,
-	    lat_b / warthog::DIMACS_RATIO, lng_b / warthog::DIMACS_RATIO,
-	    lat_c / warthog::DIMACS_RATIO, lng_c / warthog::DIMACS_RATIO);
+	    lat_a * warthog::DIMACS_RATIO_INV, lng_a * warthog::DIMACS_RATIO_INV,
+	    lat_b * warthog::DIMACS_RATIO_INV, lng_b * warthog::DIMACS_RATIO_INV,
+	    lat_c * warthog::DIMACS_RATIO_INV, lng_c * warthog::DIMACS_RATIO_INV);
 }
 
 bool
@@ -379,9 +379,9 @@ between_xy(
     uint32_t lat_c, uint32_t lng_c)
 {
 	return between(
-	    lat_a / warthog::DIMACS_RATIO, lng_a / warthog::DIMACS_RATIO,
-	    lat_b / warthog::DIMACS_RATIO, lng_b / warthog::DIMACS_RATIO,
-	    lat_c / warthog::DIMACS_RATIO, lng_c / warthog::DIMACS_RATIO);
+	    lat_a * warthog::DIMACS_RATIO_INV, lng_a * warthog::DIMACS_RATIO_INV,
+	    lat_b * warthog::DIMACS_RATIO_INV, lng_b * warthog::DIMACS_RATIO_INV,
+	    lat_c * warthog::DIMACS_RATIO_INV, lng_c * warthog::DIMACS_RATIO_INV);
 }
 
 bool
@@ -390,10 +390,10 @@ between_xy(
     uint32_t lat_b, uint32_t lng_b, uint32_t lat_c, uint32_t lng_c)
 {
 	return between(
-	    lat_s / warthog::DIMACS_RATIO, lng_s / warthog::DIMACS_RATIO,
-	    lat_a / warthog::DIMACS_RATIO, lng_a / warthog::DIMACS_RATIO,
-	    lat_b / warthog::DIMACS_RATIO, lng_b / warthog::DIMACS_RATIO,
-	    lat_c / warthog::DIMACS_RATIO, lng_c / warthog::DIMACS_RATIO);
+	    lat_s * warthog::DIMACS_RATIO_INV, lng_s * warthog::DIMACS_RATIO_INV,
+	    lat_a * warthog::DIMACS_RATIO_INV, lng_a * warthog::DIMACS_RATIO_INV,
+	    lat_b * warthog::DIMACS_RATIO_INV, lng_b * warthog::DIMACS_RATIO_INV,
+	    lat_c * warthog::DIMACS_RATIO_INV, lng_c * warthog::DIMACS_RATIO_INV);
 }
 
 } // namespace warthog::geometry
