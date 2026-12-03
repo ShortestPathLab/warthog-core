@@ -30,19 +30,26 @@ struct for_each_integer_sequence<std::integer_sequence<IST, Values...>>
 		(..., tfunc(std::integral_constant<IST, Values>()));
 	}
 
-	template<typename Ret, typename TemplateFunc>
+	template<typename TemplateFunc>
 	static constexpr void
 	apply_if(IST value, TemplateFunc&& tfunc)
 	{
-		if constexpr(std::is_void_v<Ret>)
-		{
-			apply_if_aux_<Ret, Values...>(
-			    value, std::forward<TemplateFunc>(tfunc));
-		}
+		apply_if_void_<Values...>(
+			value, std::forward<TemplateFunc>(tfunc));
 	}
+
+	template<typename Ret, typename TemplateFunc>
+	static constexpr Ret
+	apply_if(IST value, Ret&& no_match, TemplateFunc&& tfunc)
+	{
+		return apply_if_ret_<Ret, Values...>(
+			value, std::move(no_match), std::forward<TemplateFunc>(tfunc));
+	}
+
+	// apply return
 	template<typename Ret, IST Arg0, IST... Args, typename TemplateFunc>
 	static constexpr Ret
-	apply_if_aux_(IST value, TemplateFunc&& tfunc)
+	apply_if_ret_(IST value, Ret&& no_match, TemplateFunc&& tfunc)
 	{
 		if(Arg0 == value)
 		{
@@ -51,16 +58,36 @@ struct for_each_integer_sequence<std::integer_sequence<IST, Values...>>
 		}
 		else
 		{
-			return apply_if_aux_<Ret, Args...>(
-			    value, std::forward<TemplateFunc>(tfunc));
+			return apply_if_ret_<Ret, Args...>(
+			    value, std::move(no_match), std::forward<TemplateFunc>(tfunc));
 		}
 	}
 	template<typename Ret, typename TemplateFunc>
 	static constexpr Ret
-	apply_if_aux_(IST value, TemplateFunc&& tfunc)
+	apply_if_ret_(IST, Ret&& no_match, TemplateFunc&&)
 	{
-		return Ret();
+		return no_match;
 	}
+
+	// apply no return
+	template<IST Arg0, IST... Args, typename TemplateFunc>
+	static constexpr void
+	apply_if_void_(IST value, TemplateFunc&& tfunc)
+	{
+		if(Arg0 == value)
+		{
+			tfunc(std::integral_constant<IST, Arg0>());
+		}
+		else
+		{
+			return apply_if_void_<Args...>(
+			    value, std::forward<TemplateFunc>(tfunc));
+		}
+	}
+	template<typename TemplateFunc>
+	static constexpr void
+	apply_if_void_(IST value, TemplateFunc&& tfunc)
+	{ }
 };
 
 } // namespace details
@@ -102,10 +129,10 @@ choose_integer_sequence(auto value, TemplateFunc&& tfunc)
 /// IST
 template<typename Ret, typename IST, typename TemplateFunc>
 Ret
-choose_integer_sequence(auto value, TemplateFunc&& tfunc)
+choose_integer_sequence(auto value, TemplateFunc&& tfunc, Ret no_match = Ret{})
 {
 	return details::for_each_integer_sequence<IST>::template apply_if<Ret>(
-	    value, std::forward<TemplateFunc>(tfunc));
+	    value, std::move(no_match), std::forward<TemplateFunc>(tfunc));
 }
 
 template<typename T, typename T2>
@@ -114,6 +141,12 @@ concept same_as_rmref
 template<typename T, typename T2>
 concept same_as_rmcvref
     = std::same_as<std::remove_cvref_t<T>, std::remove_cvref_t<T2>>;
+
+struct empty
+{ };
+
+template <typename T>
+using empty_passthrough = std::conditional_t<std::same_as<T, void>, empty, T>;
 
 } // namespace warthog::util
 

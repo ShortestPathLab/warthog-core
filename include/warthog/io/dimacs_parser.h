@@ -206,22 +206,42 @@ private:
 /// TODO: need features from other branches, help with control over Label and
 /// assigning to in dimacs_to_graph
 
+/// @brief Take the dimacs graph and convert to a user-provided static_adj_graph format.
+/// @param dimac 
+/// @param graph 
+/// @return true on successful convert, false otherwise. it may throw on error.
+///
+/// Fully convert to a static_adj_graph.
+/// Fills outbound/inbound edges as supported by graph.
+/// Will set LabelVertex the coords through get<0>(LabelVertex> and get<1>(LabelVertex) iff
+/// LabelVertex is not void and supports get functions, and dimac has coordinate data.
+/// Will set LabelOut/LabelIn if not void.
 template<
     graph::edge_val GraphDir, size_t MaxV, size_t MaxE, typename LabelVertex,
     typename LabelOut, typename LabelIn>
     requires((GraphDir & graph::e_out) != 0)
 bool
 dimacs_to_graph(
-    const dimacs_parser& dimic,
+    const dimacs_parser& dimac,
     domain::static_adj_graph<
         GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>& graph)
 {
 	using graph_type = domain::static_adj_graph<
 	    GraphDir, MaxV, MaxE, LabelVertex, LabelOut, LabelIn>;
-	auto nodes = dimic.nodes();
+	
+	// check graph is large enough to hold dimacs graph
+	if (dimac.get_num_nodes() >= graph.max_vertices()) {
+		WARTHOG_GERROR_FMT("dimacs_to_graph: dimac contains more nodes ({}) than graph supports ({})", dimac.get_num_nodes(), graph.max_vertices());
+		return false;
+	}
+	if (dimac.get_num_edges() >= graph.max_edges()) {
+		WARTHOG_GERROR_FMT("dimacs_to_graph: dimac contains more edges ({}) than graph supports ({})", dimac.get_num_edges(), graph.max_edges());
+		return false;
+	}
+	auto nodes = dimac.nodes();
 	// edges copied to enable sorting
-	std::vector edges(dimic.edges().begin(), dimic.edges().end());
-	graph.setup(dimic.get_num_nodes() + 1, edges.size());
+	std::vector edges(dimac.edges().begin(), dimac.edges().end());
+	graph.setup(dimac.get_num_nodes() + 1, edges.size());
 
 	// setup edges
 	auto nd_vtx      = graph.vertex_all_mut();
@@ -286,8 +306,8 @@ dimacs_to_graph(
 	if constexpr(graph_type::graph_label_vertex())
 	{
 		if (!nodes.empty()) {
-			if (nodes.size() != dimic.get_num_nodes() + 1) {
-				WARTHOG_GERROR_FMT("dimacs_to_graph mismatch in nodes {} != {}+1", nodes.size(), dimic.get_num_nodes());
+			if (nodes.size() != dimac.get_num_nodes() + 1) {
+				WARTHOG_GERROR_FMT("dimacs_to_graph mismatch in nodes {} != {}+1", nodes.size(), dimac.get_num_nodes());
 				return false;
 			}
 			// add vertex labels if able

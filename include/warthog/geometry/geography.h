@@ -12,48 +12,73 @@
 namespace warthog::geometry
 {
 
-static const double EARTH_RADIUS    = 6371.0009;  // km
-static const double TWO_EARTH_RADII = 12742.0018; // km
+constexpr double EARTH_RADIUS    = 6371.0009;  // km
+constexpr double TWO_EARTH_RADII = 12742.0018; // km
 
 // Distance functions ordered by precision
-enum distance
+enum class gps_distance
 {
-	SPHERICAL,
-	GREAT_CIRCLE,
-	VINCENTY,
-	EXACT,
-	FAST,
-	HAVERSINE
+	spherical,
+	great_circle,
+	vincenty,
+	exact,
+	haversine,
+	fast,
+    approx,
 };
 
-// Compute distance using a Spherical Earth projected to a plane
+/// @brief Compute distance using a Spherical Earth projected to a plane
 double
 spherical_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 
-// Compute the distance between two points on a sphere.
+/// @brief Compute the distance between two points on a sphere.
 double
 great_circle_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 
-// Compute the distance between two points using (a special case of) the
-// Vincenty formula.
+/// @brief Compute the distance between two points using (a special case of) the
+/// Vincenty formula.
 double
 vincenty_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 
-// Iterative Vincenty, accurate to .6mm
+/// @brief Iterative Vincenty, accurate to .6mm
 double
 exact_distance(double lat_a, double lon_a, double lat_b, double lon_b);
 
-// Haversine using sin^2
+/// @brief Haversine using sin^2
 double
 haversine(double lat_a, double lon_a, double lat_b, double lon_b);
 
-// Haversine implement with sincospi
+/// @brief Haversine implement with sincospi
 double
 fast_haversine(double lat_a, double lon_a, double lat_b, double lon_b);
 
-// Haversine approximation
+/// @brief Haversine approximation
 double
 haversine_approx(double lat_a, double lon_a, double lat_b, double lon_b);
+
+/// @brief Compute distance type template type
+template <gps_distance D>
+double
+great_distance(double lat_a, double lon_a, double lat_b, double lon_b)
+{
+    if constexpr (D == gps_distance::spherical) {
+        return spherical_distance(lat_a, lon_a, lat_b, lon_b);
+    } else if constexpr (D == gps_distance::great_circle) {
+        return great_circle_distance(lat_a, lon_a, lat_b, lon_b);
+    } else if constexpr (D == gps_distance::vincenty) {
+        return vincenty_distance(lat_a, lon_a, lat_b, lon_b);
+    } else if constexpr (D == gps_distance::exact) {
+        return exact_distance(lat_a, lon_a, lat_b, lon_b);
+    } else if constexpr (D == gps_distance::haversine) {
+        return haversine(lat_a, lon_a, lat_b, lon_b);
+    } else if constexpr (D == gps_distance::fast) {
+        return fast_haversine(lat_a, lon_a, lat_b, lon_b);
+    } else if constexpr (D == gps_distance::approx) {
+        return haversine_approx(lat_a, lon_a, lat_b, lon_b);
+    } else {
+        static_assert(false);
+    }
+}
 
 // Get the bearing from pos1 to pos2
 double

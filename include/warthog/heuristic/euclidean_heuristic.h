@@ -3,16 +3,14 @@
 
 /// @file euclidean_heuristic.h
 ///
-/// Analogue of Manhattan Heuristic but for 8C grids (cf. 4C).
+/// 2D direct line heuristic, Pythagoras therom.
 ///
 /// @author Ryan Hechenberger
-/// @date 2026-31-11
+/// @date 2026-11-31
 
 #include <warthog/constants.h>
 
 #include "heuristic_value.h"
-#include <warthog/domain/grid.h>
-#include <warthog/util/helpers.h>
 
 #include <cmath>
 #include <concepts>
@@ -22,7 +20,7 @@
 namespace warthog::heuristic
 {
 
-struct EuclideanGet
+struct euclidean_get
 {
 	constexpr auto
 	operator()(const auto& c) const noexcept
@@ -31,7 +29,7 @@ struct EuclideanGet
 		return std::tuple(get<0>(c), get<1>(c));
 	}
 };
-struct EuclideanXY
+struct euclidean_xy
 {
 	constexpr auto
 	operator()(const auto& c) const noexcept
@@ -42,7 +40,7 @@ struct EuclideanXY
 
 template<
     typename CoordArray = std::span<const grid::spoint32>,
-    typename GetXY      = EuclideanGet>
+    typename GetXY      = euclidean_get>
 class euclidean_heuristic
 {
 public:
@@ -50,11 +48,9 @@ public:
 	    : coords_(std::move(crd)), getxy_(std::move(xy))
 	{ }
 
-	~euclidean_heuristic() { }
-
 	template<std::integral C>
-	double
-	h(C x, C y, C x2, C y2)
+	static double
+	h_value(C x, C y, C x2, C y2)
 	{
 		if constexpr(sizeof(C) <= 4)
 		{
@@ -73,8 +69,8 @@ public:
 		}
 	}
 	template<std::floating_point C>
-	double
-	h(C x, C y, C x2, C y2)
+	static double
+	h_value(C x, C y, C x2, C y2)
 	{
 		x -= x2;
 		y -= y2;
@@ -99,7 +95,7 @@ public:
 	{
 		auto [x, y]   = getxy_(this->coords_[id]);
 		auto [x2, y2] = getxy_(this->coords_[id2]);
-		return this->h(x, y, x2, y2);
+		return h_value(x, y, x2, y2);
 	}
 
 	void

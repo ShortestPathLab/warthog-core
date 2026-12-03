@@ -537,6 +537,9 @@ struct static_adj_graph_data
 	using vertex_type       = graph::vertex_node<GraphDir, edge_id>;
 	using vertex_edges_type = typename vertex_type::edge_type;
 
+	static consteval size_t max_vertices() noexcept { return MaxV; }
+	static consteval size_t max_edges() noexcept { return MaxE; }
+
 	static_adj_graph_label<vertex_type>
 	    vertex_node; ///< array of vertices of size vertices()
 	[[no_unique_address]] static_adj_graph_label<

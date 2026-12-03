@@ -1,11 +1,10 @@
-// warthog.cpp
-//
-// Pulls together a variety of different algorithms
-// for pathfinding on grid graphs.
-//
-// @author: dharabor Ryan Hechenberger
-// @created: 2016-11-23
-//
+/// @file graphog.cpp
+///
+/// Pulls together a variety of different algorithms
+/// for pathfinding on graphs.
+///
+/// @author dharabor & Ryan Hechenberger
+/// @date 2025-11-28
 
 #include <warthog/config.h>
 
@@ -15,6 +14,7 @@
 #include <warthog/domain/static_adj_graph.h>
 #include <warthog/heuristic/euclidean_heuristic.h>
 #include <warthog/heuristic/zero_heuristic.h>
+#include <warthog/heuristic/great_distance_heuristic.h>
 #include <warthog/io/dimacs_parser.h>
 #include <warthog/search/graph_expansion_policy.h>
 #include <warthog/search/unidirectional_search.h>
@@ -35,6 +35,8 @@
 #include <iostream>
 #include <ranges>
 #include <string>
+#include <format>
+#include <variant>
 
 namespace
 {
@@ -48,7 +50,24 @@ int print_help = 0;
 int snapshot_id = -1;
 // run only this inst, or -1 for all
 int filter_id = -1;
-std::string dump_map;
+
+enum class distance_type
+{
+	none,
+	euclidean,
+	spherical,
+	great_circle,
+	vincenty,
+	exact,
+	haversine,
+	fast,
+    approx,
+};
+std::string h_function_name;
+distance_type h_function = distance_type::none;
+std::string g_function_name;
+distance_type g_function = distance_type::none;
+
 #ifdef WARTHOG_POSTHOC
 // write trace to file, empty string to disable
 std::string trace_file;
@@ -95,19 +114,107 @@ help(std::ostream& out)
 #define WARTHOG_POSTHOC_DO(f)
 #endif
 
+constexpr warthog::geometry::gps_distance dist_type_to_gps(distance_type D)
+{
+	switch(D) {
+	case distance_type::spherical:
+		return warthog::geometry::gps_distance::spherical;
+	case distance_type::great_circle:
+		return warthog::geometry::gps_distance::great_circle;
+	case distance_type::vincenty:
+		return warthog::geometry::gps_distance::vincenty;
+	case distance_type::exact:
+		return warthog::geometry::gps_distance::exact;
+	case distance_type::haversine:
+		return warthog::geometry::gps_distance::haversine;
+	case distance_type::fast:
+		return warthog::geometry::gps_distance::fast;
+    case distance_type::approx:
+		return warthog::geometry::gps_distance::approx;
+	default:
+		if consteval {
+			std::unreachable();
+		} else {
+			WARTHOG_GCRIT_FMT("program logic error with dist_type_to_gps, unexpected value {}", (int)D);
+			std::abort();
+		}
+	}
+}
+
+using distance_type_gps_list = std::integer_sequence<distance_type, distance_type::spherical,
+	distance_type::great_circle, distance_type::vincenty, distance_type::exact, distance_type::haversine,
+	distance_type::fast, distance_type::approx>;
+
+std::expected<distance_type, std::errc>
+get_distance_from_string(std::string_view s)
+{
+	using namespace std::string_view_literals;
+	if(s == "euclidean"sv) {
+		return distance_type::euclidean;
+	} else if(s == "spherical"sv) {
+		return distance_type::spherical;
+	} else if(s == "great_circle"sv) {
+		return distance_type::great_circle;
+	} else if(s == "vincenty"sv) {
+		return distance_type::vincenty;
+	} else if(s == "exact"sv) {
+		return distance_type::exact;
+	} else if(s == "haversine"sv) {
+		return distance_type::haversine;
+	} else if(s == "fast"sv) {
+		return distance_type::fast;
+    } else if(s == "approx"sv) {
+		return distance_type::approx;
+	} else {
+		return std::unexpected(std::errc::invalid_argument);
+	}
+}
+
 /// @brief general wrapper around dimacs
 struct dimacs_scenario
 {
-	using graph_type = warthog::domain::static_adj_graph32<
-	    warthog::graph::e_out, warthog::grid::spoint32, uint32_t>;
-
 	warthog::io::dimacs_parser parser;
-	graph_type graph;
+	bool loaded_coords = false;
 
-	void
-	setup_graph()
+	std::expected<void, std::errc> load_graph(std::string_view graph_file)
 	{
-		dimacs_to_graph(parser, graph);
+		if(!parser.load_graph(graph_file))
+		{
+			return std::unexpected(std::errc::io_error);
+		}
+		return {};
+	}
+
+	std::expected<void, std::errc> load_coord(std::string_view coord_file)
+	{
+		if(!coord_file.empty())
+		{
+			if(!parser.load_graph(coord_file))
+			{
+				return std::unexpected(std::errc::io_error);
+			}
+			loaded_coords = true;
+		}
+		return {};
+	}
+
+	std::expected<void, std::errc> load_scenario(std::string_view scenario_file)
+	{
+		if(!parser.load_instance(scenario_file))
+		{
+			return std::unexpected(std::errc::io_error);
+		}
+		return {};
+	}
+
+	std::expected<void, std::errc>
+	setup_graph(auto& G)
+	{
+		if (!dimacs_to_graph(parser, G))
+		{
+			return std::unexpected(std::errc::invalid_argument);
+		}
+		return {};
 	}
 };
 
@@ -173,13 +280,18 @@ run_experiments(
 		}
 #endif
 
+		char value_buffer[64];
+		std::string_view value_view = "-";
+		if (auto r = warthog::util::to_chars_sig(+value_buffer, +value_buffer + 40, sol.sum_of_edge_costs_, 15); r.ec == std::errc{}) {
+			value_view = std::string_view(+value_buffer, r.ptr - value_buffer);
+		}
 		out << i << "\t" << alg_name << "\t" << sol.met_.nodes_expanded_
 		    << "\t" << sol.met_.nodes_generated_ << "\t"
 		    << sol.met_.nodes_reopen_ << "\t" << sol.met_.nodes_surplus_
 		    << "\t" << sol.met_.heap_ops_ << "\t"
 		    << sol.met_.time_elapsed_nano_.count() << "\t"
 		    << (!sol.path_.empty() ? sol.path_.size() - 1 : 0) << "\t"
-		    << sol.sum_of_edge_costs_ << "\t-" << std::endl;
+		    << value_view << "\t-" << std::endl;
 
 		// if(checkopt)
 		// {
@@ -195,43 +307,192 @@ run_experiments(
 	return 0;
 }
 
-int
-run_astar(dimacs_scenario& scenmgr, std::string alg_name)
+struct call_with_graph
 {
-	warthog::search::graph_expansion_policy<
-	    dimacs_scenario::graph_type, warthog::search::get_graph_cost_cast>
-	    expander(&scenmgr.graph);
-	// warthog::heuristic::zero_heuristic heuristic;
-	warthog::heuristic::euclidean_heuristic heuristic(
-	    vertex_range<warthog::graph::label>(scenmgr.graph) | std::views::all);
-	warthog::util::pqueue_min open;
+	using graph_uint32 = warthog::domain::static_adj_graph32<
+	    warthog::graph::e_out, warthog::grid::spoint32, uint32_t>;
+	using graph_double = warthog::domain::static_adj_graph32<
+	    warthog::graph::e_out, warthog::grid::spoint32, double>;
 
-	warthog::search::unidirectional_search astar(
-	    &heuristic, &expander, &open,
-	    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+	std::variant<graph_uint32, graph_double> G;
 
-	int ret = run_experiments(
-	    astar, alg_name, scenmgr, verbose, checkopt, std::cout);
-	return ret;
-}
+	std::expected<void, std::errc>
+	setup_graph(dimacs_scenario& scenmgr)
+	{
+		auto& graph = G.emplace<graph_uint32>();
+		return scenmgr.setup_graph(graph);
+	}
+	template <typename ConvWeight, typename graph_type = graph_double>
+	std::expected<void, std::errc> setup_graph_conv(dimacs_scenario& scenmgr, ConvWeight&& conv)
+	{
+		auto& graph = G.emplace<graph_type>();
+		if (auto r = scenmgr.setup_graph(graph); !r) {
+			return std::unexpected(r.error());
+		}
+		// handle conversion
+		auto rcrd = vertex_range<warthog::graph::label>(graph);
+		for (auto&& [from,v] : vertex_range(graph) | std::views::enumerate)
+		{
+			// for each vertex, update edge weight
+			if constexpr(graph_type::graph_out()) {
+				for (auto&& [to,label] : std::views::zip(
+					edge_range<warthog::graph::e_out>(graph, v),
+					edge_range_mut<warthog::graph::e_out, warthog::graph::label>(graph, v))
+				 ) {
+					label = conv(rcrd[(uint32_t)from], rcrd[(uint32_t)to]);
+				}
+			}
+			// for each vertex, update edge weight
+			if constexpr(graph_type::graph_in()) {
+				for (auto&& [to,label] : std::views::zip(
+					edge_range<warthog::graph::e_in>(graph, v),
+					edge_range_mut<warthog::graph::e_in, warthog::graph::label>(graph, v))
+				 ) {
+					label = conv(rcrd[(uint32_t)to], rcrd[(uint32_t)from]); // swap to keep consistent with out
+				}
+			}
+		}
+		return {};
+	}
+	std::expected<void, std::errc> setup_graph_conv_auto(distance_type conv_type, dimacs_scenario& scenmgr)
+	{
+		if (conv_type == distance_type::euclidean)
+		{
+			return setup_graph_conv(scenmgr, [](const auto& c1, const auto& c2) {
+				warthog::heuristic::euclidean_get g;
+				auto [x1,y1] = g(c1);
+				auto [x2,y2] = g(c2);
+				return warthog::heuristic::euclidean_heuristic<>::h_value(x1, y1, x2, y2);
+			});
+		} else {
+			auto r = warthog::util::choose_integer_sequence<std::expected<bool, std::errc>,
+				distance_type_gps_list>(conv_type,
+					[this,&scenmgr](auto dist_val) -> std::expected<bool, std::errc> {
+						constexpr distance_type D = decltype(dist_val)::value;
+						constexpr warthog::geometry::gps_distance Dg = dist_type_to_gps(D);
+						return setup_graph_conv(scenmgr, [](const auto& c1, const auto& c2) {
+							warthog::heuristic::dimacs_to_latlon g;
+							auto [x1,y1] = g(c1);
+							auto [x2,y2] = g(c2);
+							return warthog::geometry::great_distance<Dg>
+								(x1, y1, x2, y2);
+						}).transform([]() { return true; });
+					}, false);
+			if (r) {
+				if (*r)
+					return {};
+				// failed to find match distance_type, continue
+			} else {
+				// error
+				return std::unexpected(r.error());
+			}
+		}
+		// failed to find matching convert, error
+		WARTHOG_GCRIT_FMT("failed to find matching cost convertion function with value {}", (int)conv_type);
+		return std::unexpected(std::errc::state_not_recoverable);
+	}
 
-int
-run_dijkstra(dimacs_scenario& scenmgr, std::string alg_name)
+	template <typename RunFunctor>
+	int call_with_heuristic(RunFunctor&& f, dimacs_scenario& scenmgr, std::string alg_name)
+	{
+		using gps = warthog::geometry::gps_distance;
+		using namespace warthog::heuristic;
+		std::variant<int, // init empty type
+			euclidean_heuristic<>,
+			great_distance_heuristic<gps::spherical>,
+			great_distance_heuristic<gps::great_circle>,
+			great_distance_heuristic<gps::vincenty>,
+			great_distance_heuristic<gps::exact>,
+			great_distance_heuristic<gps::haversine>,
+			great_distance_heuristic<gps::fast>,
+			great_distance_heuristic<gps::approx>
+			> heuristic_data;
+		heuristic_function_wrapper hf;
+		graph_double* graph = &std::get<graph_double>(G);
+
+		// create heuristic wrapper
+		if (h_function == distance_type::euclidean) {
+			hf = heuristic_function_wrapper(
+				&heuristic_data.emplace<euclidean_heuristic<>>(
+					vertex_range<warthog::graph::label>(*graph)
+				));
+		} else {
+			auto r = warthog::util::choose_integer_sequence<std::expected<bool, std::errc>,
+				distance_type_gps_list>(h_function, [this,&heuristic_data,&hf,graph](auto dist_val) -> std::expected<bool, std::errc> {
+				constexpr distance_type D = decltype(dist_val)::value;
+				constexpr warthog::geometry::gps_distance Dg = dist_type_to_gps(D);
+				hf = heuristic_function_wrapper(
+					&heuristic_data.emplace<great_distance_heuristic<Dg>>(
+						vertex_range<warthog::graph::label>(*graph)
+					));
+				return true;
+			}, false);
+			if (!r)
+				return (int)r.error();
+		}
+		if (!hf) {
+			WARTHOG_GCRIT_FMT("algorithm {} expected heuristic function but recived {}", alg_name, h_function_name);
+			return (int)std::errc::invalid_argument;
+		}
+		return std::visit<int>([&](auto& graph) {
+			return f(graph, hf, scenmgr, alg_name);
+		}, G);
+	}
+	
+	template <typename RunFunctor>
+	int call_without_heuristic(RunFunctor&& f, dimacs_scenario& scenmgr, std::string alg_name)
+	{
+		WARTHOG_GWARN_FMT_IF(h_function != distance_type::none, "algorithm {} expected no heuristic function but recived {}", alg_name, h_function_name);
+		return std::visit<int>([&](auto& graph) {
+			return f(graph, scenmgr, alg_name);
+		}, G);
+	}
+};
+
+struct run_astar_with_graph
 {
-	warthog::search::graph_expansion_policy<
-	    dimacs_scenario::graph_type, warthog::search::get_graph_cost_cast>
-	    expander(&scenmgr.graph);
-	warthog::heuristic::zero_heuristic heuristic;
-	warthog::util::pqueue_min open;
+	template <typename G>
+	int operator()(G& graph, warthog::heuristic::generic_heuristic_function_wrapper hwrap, dimacs_scenario& scenmgr, std::string alg_name)
+	{
+		warthog::search::graph_expansion_policy<
+			G, warthog::search::get_graph_cost_cast>
+			expander(&graph);
+		// warthog::heuristic::zero_heuristic heuristic;
+		warthog::heuristic::generic_heuristic_function_wrapper heuristic(hwrap);
+		warthog::util::pqueue_min open;
 
-	warthog::search::unidirectional_search astar(
-	    &heuristic, &expander, &open,
-	    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+		/// TODO: update unidirectional_search to be able to store H class as value (not pointer), will
+		/// reduce indirection of generic_heuristic_function_wrapper that is itself an indirection.
+		warthog::search::unidirectional_search astar(
+			&heuristic, &expander, &open,
+			listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
 
-	int ret = run_experiments(
-	    astar, alg_name, scenmgr, verbose, checkopt, std::cout);
-	return ret;
-}
+		int ret = run_experiments(
+			astar, alg_name, scenmgr, verbose, checkopt, std::cout);
+		return ret;
+	}
+};
+
+struct run_dijkstra_with_graph
+{
+	template <typename G>
+		int operator()(G& graph, dimacs_scenario& scenmgr, std::string alg_name)
+	{
+		warthog::search::graph_expansion_policy<
+			G, warthog::search::get_graph_cost_cast>
+			expander(&graph);
+		warthog::heuristic::zero_heuristic heuristic;
+		warthog::util::pqueue_min open;
+
+		warthog::search::unidirectional_search astar(
+			&heuristic, &expander, &open,
+			listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+		int ret = run_experiments(
+			astar, alg_name, scenmgr, verbose, checkopt, std::cout);
+		return ret;
+	}
+};
 
 } // namespace
 
@@ -244,6 +505,8 @@ main(int argc, char** argv)
 	       {"scen", required_argument, 0, 0},
 	       {"graph", required_argument, 0, 0},
 	       {"coord", required_argument, 0, 0},
+	       {"h", required_argument, 0, 0},
+	       {"conv", required_argument, 0, 0},
 	       // {"gen", required_argument, 0, 3},
 	       {"help", no_argument, &print_help, 1},
 	       {"checkopt", no_argument, &checkopt, 1},
@@ -269,6 +532,28 @@ main(int argc, char** argv)
 	std::string graphfile = cfg.get_param_value("graph");
 	std::string coordfile = cfg.get_param_value("coord");
 
+	h_function_name = cfg.get_param_value("h");
+	if (!h_function_name.empty()) {
+		if (auto r = get_distance_from_string(h_function_name); r)
+		{
+			h_function = *r;
+		} else {
+			WARTHOG_GCRIT_FMT("unexpected --h param {}", h_function_name);
+			return (int)std::errc::invalid_argument;
+		}
+	}
+
+	g_function_name = cfg.get_param_value("conv");
+	if (!g_function_name.empty()) {
+		if (auto r = get_distance_from_string(g_function_name); r)
+		{
+			g_function = *r;
+		} else {
+			WARTHOG_GCRIT_FMT("unexpected --conv param {}", g_function_name);
+			return (int)std::errc::invalid_argument;
+		}
+	}
+
 	if(filter_id == 1)
 	{
 		if(warthog::util::parse_token(cfg.get_param_value("filter"), filter_id)
@@ -278,6 +563,7 @@ main(int argc, char** argv)
 			return (int)std::errc::invalid_argument;
 		}
 	}
+
 #ifdef WARTHOG_POSTHOC
 	trace_file = cfg.get_param_value("trace");
 #endif
@@ -292,30 +578,47 @@ main(int argc, char** argv)
 	// load up the instances
 	dimacs_scenario dimacs;
 
-	if(!dimacs.parser.load_graph(graphfile.c_str()))
+	if(auto r = dimacs.load_graph(graphfile); !r)
 	{
 		WARTHOG_GCRIT("graph file failed to load dimacs");
-		return (int)std::errc::io_error;
+		return (int)r.error();
 	}
-	if(coordfile != "")
+
+	if(auto r = dimacs.load_graph(coordfile); !r)
 	{
-		if(!dimacs.parser.load_graph(coordfile.c_str()))
+		WARTHOG_GCRIT("coord file failed to load dimacs");
+		return (int)r.error();
+	}
+
+	if(auto r = dimacs.load_scenario(sfile); !r)
+	{
+		WARTHOG_GCRIT("scenario file failed to load dimacs");
+		return (int)r.error();
+	}
+
+	call_with_graph caller;
+	// setup graph
+	if (g_function == distance_type::none) {
+		if (auto r = caller.setup_graph(dimacs); !r)
 		{
-			WARTHOG_GCRIT("coord file failed to load dimacs");
-			return (int)std::errc::io_error;
+			WARTHOG_GCRIT("dimacs failed to convert to internal graph");
+			return (int)r.error();
+		}
+	} else {
+		if (auto r = caller.setup_graph_conv_auto(g_function, dimacs); !r)
+		{
+			WARTHOG_GCRIT_FMT("dimacs failed to convert to internal graph with --conv {}", g_function_name);
+			return (int)r.error();
 		}
 	}
 
-	if(!dimacs.parser.load_instance(sfile.c_str()))
-	{
-		WARTHOG_GCRIT("scenario file failed to load dimacs");
-		return (int)std::errc::io_error;
+	if(alg == "astar") {
+		run_astar_with_graph run;
+		return caller.call_with_heuristic(run, dimacs, std::format("astar-{}", h_function_name));
+	}else if(alg == "dijkstra") {
+		run_dijkstra_with_graph run;
+		return caller.call_without_heuristic(run, dimacs, "dijkstra");
 	}
-
-	dimacs.setup_graph();
-
-	if(alg == "astar") { return run_astar(dimacs, "astar"); }
-	else if(alg == "dijkstra") { return run_dijkstra(dimacs, "dijkstra"); }
 	WARTHOG_GCRIT_FMT("invalid search algorithm: ", alg);
 	return (int)std::errc::invalid_argument;
 }
