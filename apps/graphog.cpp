@@ -89,9 +89,11 @@ help(std::ostream& out)
 
 	out << "The following are valid parameters for SOLVING instances:\n"
 	    << "\t--alg [alg] (required)\n"
-	    << "\t--scen [p2p file] (required) \n"
-	    << "\t--graph [gr file] (required) \n"
-	    << "\t--coord [co file] (optional) \n"
+	    << "\t--scen [p2p file] (required)\n"
+	    << "\t--graph [gr file] (required)\n"
+	    << "\t--coord [co file] (optional)\n"
+		<< "\t--h [dist-type] (optional; heuristic function)\n"
+		<< "\t--conv [dist-type] (optional; graph weight conversion)\n"
 	    << "\t--checkopt (optional; compare solution costs against "
 	       "values in the scen file)\n"
 	    << "\t--verbose (optional; prints debugging info when compiled "
@@ -105,7 +107,9 @@ help(std::ostream& out)
 	    << "Invoking the program this way solves all instances in [p2p file]"
 	       " with algorithm [alg]\n"
 	    << "Currently recognised values for [alg]:\n"
-	    << "\tastar, dijkstra\n";
+	    << "\tastar, dijkstra\n"
+		<< "Currently recognised [dist-type] values:\n"
+		<< "\t""euclidean, ""spherical, ""great_circle, ""vincenty, ""exact, ""haversine, ""fast, ""approx\n";
 }
 
 #ifdef WARTHOG_POSTHOC
@@ -395,6 +399,11 @@ struct call_with_graph
 	template <typename RunFunctor>
 	int call_with_heuristic(RunFunctor&& f, dimacs_scenario& scenmgr, std::string alg_name)
 	{
+		if (h_function == distance_type::none) {
+			WARTHOG_GCRIT_FMT("algorithm {} requires a heuristic function provided by --h", alg_name);
+			return (int)std::errc::invalid_argument;
+		}
+
 		using gps = warthog::geometry::gps_distance;
 		using namespace warthog::heuristic;
 		std::variant<int, // init empty type
@@ -554,6 +563,14 @@ main(int argc, char** argv)
 		}
 	}
 
+	// had need of coord file
+	if (g_function != distance_type::none || h_function != distance_type::none) {
+		if (coordfile.empty()) {
+			WARTHOG_GCRIT("--h and --conv requires a graph coordinate file given by --coord");
+			return (int)std::errc::invalid_argument;
+		}
+	}
+
 	if(filter_id == 1)
 	{
 		if(warthog::util::parse_token(cfg.get_param_value("filter"), filter_id)
@@ -584,7 +601,7 @@ main(int argc, char** argv)
 		return (int)r.error();
 	}
 
-	if(auto r = dimacs.load_graph(coordfile); !r)
+	if(auto r = dimacs.load_coord(coordfile); !r)
 	{
 		WARTHOG_GCRIT("coord file failed to load dimacs");
 		return (int)r.error();
