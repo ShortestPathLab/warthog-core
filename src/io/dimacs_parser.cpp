@@ -286,7 +286,7 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 
 	// dimacs stuff is 1-indexed but warthog is zero indexed
 	// we adjust ids if necessary
-	uint32_t id_offset = 1;
+	uint32_t id_offset = 0;
 	while(true)
 	{
 		line_serialize::parser par;
@@ -305,12 +305,12 @@ dimacs_parser::load_instance(std::string_view dimacs_file)
 		if(line.starts_with("p aux sp p2p-zero"sv))
 		{
 			p2p       = true;
-			id_offset = 0;
+			id_offset = 1;
 			break;
 		}
 		if(line.starts_with("p aux sp ss-zero"))
 		{
-			id_offset = 0;
+			id_offset = 1;
 			p2p       = false;
 			break;
 		}
