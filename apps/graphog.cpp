@@ -110,7 +110,7 @@ help(std::ostream& out)
 	    << "\tastar, dijkstra\n"
 	    << "Currently recognised [dist-type] values:\n"
 	    << "\teuclidean, spherical, great_circle, vincenty, exact, "
-		   "haversine, fast, approx\n";
+	       "haversine, fast, approx\n";
 }
 
 #ifdef WARTHOG_POSTHOC
