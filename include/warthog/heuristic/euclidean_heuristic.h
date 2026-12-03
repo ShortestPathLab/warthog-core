@@ -11,6 +11,7 @@
 #include <warthog/constants.h>
 
 #include "heuristic_value.h"
+#include <warthog/domain/grid.h>
 
 #include <cmath>
 #include <concepts>

@@ -17,6 +17,7 @@ warthog/geometry/geography.h
 warthog/geometry/geom.h
 
 warthog/heuristic/euclidean_heuristic.h
+warthog/heuristic/great_distance_heuristic.h
 warthog/heuristic/heuristic_value.h
 warthog/heuristic/manhattan_heuristic.h
 warthog/heuristic/octile_heuristic.h
