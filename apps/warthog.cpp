@@ -23,6 +23,7 @@
 #include <warthog/search/unidirectional_search.h>
 #include <warthog/search/vl_gridmap_expansion_policy.h>
 #include <warthog/util/pqueue.h>
+#include <warthog/util/quick_bqueue.h>
 #include <warthog/util/string.h>
 #include <warthog/util/timer.h>
 #ifdef WARTHOG_POSTHOC
@@ -414,6 +415,38 @@ run_astar(
 }
 
 int
+run_astar_q(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::octile_heuristic heuristic(
+	    scen.grid.width(), scen.grid.height());
+	warthog::util::quick_bqueue open;
+
+	warthog::search::unidirectional_search astar(
+	    &heuristic, &expander, &open,
+	    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret
+	    = run_experiments(astar, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
 run_astar4c(
     warthog::scenario::scenario_manager& scenmgr, std::string mapname,
     std::string alg_name)
@@ -634,6 +667,7 @@ main(int argc, char** argv)
 
 	if(alg == "dijkstra") { return run_dijkstra(scenmgr, mapfile, alg); }
 	else if(alg == "astar") { return run_astar(scenmgr, mapfile, alg); }
+	else if(alg == "astar-q") { return run_astar_q(scenmgr, mapfile, alg); }
 	else if(alg == "astar4c") { return run_astar4c(scenmgr, mapfile, alg); }
 	else if(alg == "astar_wgm")
 	{
