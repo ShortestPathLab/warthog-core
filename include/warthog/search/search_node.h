@@ -32,6 +32,7 @@ struct search_node
 		ub_            = ub;
 		search_number_ = search_number;
 		status_        = false;
+		priority_      = warthog::INF32;
 	}
 
 	inline uint32_t
