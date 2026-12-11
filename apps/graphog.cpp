@@ -38,6 +38,10 @@
 #include <string>
 #include <variant>
 
+#ifndef WARTHOG_GNU_DEBUG
+#include <fenv.h>
+#endif
+
 namespace
 {
 // check computed solutions are optimal
@@ -536,7 +540,7 @@ struct run_astar_with_graph
 		/// generic_heuristic_function_wrapper that is itself an indirection.
 		warthog::search::unidirectional_search astar(
 		    &heuristic, &expander, &open,
-		    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+		    listener_type());
 
 		int ret = run_experiments(
 		    astar, alg_name, scenmgr, verbose, checkopt, std::cout);
@@ -556,12 +560,26 @@ struct run_dijkstra_with_graph
 		warthog::heuristic::zero_heuristic heuristic;
 		warthog::util::pqueue_min open;
 
-		warthog::search::unidirectional_search astar(
+		struct dijkstra_traits
+		{
+			using observer = listener_type;
+			static consteval auto
+			ac()
+			{
+				return warthog::search::admissibility_criteria::optimal;
+			}
+		};
+
+		warthog::search::unidirectional_search<
+	    decltype(heuristic), decltype(expander), decltype(open),
+	    dijkstra_traits> dijkstra(
 		    &heuristic, &expander, &open,
-		    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+		    listener_type());
+		
+		std::cerr << "AC " << (int)std::remove_cvref_t<decltype(dijkstra)>::AC << std::endl;
 
 		int ret = run_experiments(
-		    astar, alg_name, scenmgr, verbose, checkopt, std::cout);
+		    dijkstra, alg_name, scenmgr, verbose, checkopt, std::cout);
 		return ret;
 	}
 };
@@ -571,6 +589,11 @@ struct run_dijkstra_with_graph
 int
 main(int argc, char** argv)
 {
+#ifndef WARTHOG_GNU_DEBUG
+	// setup floating point debug
+	feenableexcept(FE_DIVBYZERO|FE_INVALID|FE_OVERFLOW);
+#endif
+
 	// parse arguments
 	warthog::util::param valid_args[]
 	    = {{"alg", required_argument, 0, 0},
@@ -659,11 +682,11 @@ main(int argc, char** argv)
 #endif
 
 	// running experiments
-	if(alg == "" || sfile == "" || graphfile == "")
-	{
-		help(std::cout);
-		return 0;
-	}
+	// if(alg == "" || sfile == "" || graphfile == "")
+	// {
+	// 	help(std::cout);
+	// 	return 0;
+	// }
 
 	// load up the instances
 	dimacs_scenario dimacs;
