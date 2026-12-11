@@ -15,6 +15,7 @@
 #include <cctype>
 #include <charconv>
 #include <cinttypes>
+#include <cmath>
 #include <concepts>
 #include <span>
 #include <string>
@@ -259,7 +260,7 @@ parse_token_quoted(
 class string_parser
 {
 public:
-	string_parser();
+	string_parser() = default;
 	string_parser(std::string_view str) : m_str(str) { }
 	// error codes
 	void
@@ -498,6 +499,29 @@ protected:
 	std::string_view m_token;
 	std::errc m_error = std::errc{};
 };
+
+std::to_chars_result
+to_chars_sig(
+    char* first, char* last, std::floating_point auto value, int sig_digits,
+    bool fallback_sci = true)
+{
+	if(!std::isfinite(value)) return std::to_chars(first, last, value);
+
+	int log10 = static_cast<int>(std::floor(std::log10(value)));
+	if(log10 > sig_digits || log10 < 0)
+	{
+		// too big
+		if(fallback_sci)
+			return std::to_chars(
+			    first, last, value, std::chars_format::scientific, sig_digits);
+		return std::to_chars(
+		    first, last, value, std::chars_format::fixed,
+		    log10 >= 0 ? 0 : sig_digits + log10);
+	}
+	// normal
+	return std::to_chars(
+	    first, last, value, std::chars_format::fixed, sig_digits - log10);
+}
 
 } // namespace warthog::util
 

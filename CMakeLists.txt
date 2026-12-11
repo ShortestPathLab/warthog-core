@@ -15,6 +15,8 @@ option(WARTHOG_BMI "Enable support cpu BMI for WARTHOG_INTRIN_HAS(BMI)" OFF)
 option(WARTHOG_BMI2 "Enable support cpu BMI2 for WARTHOG_INTRIN_HAS(BMI2), use for Zen 3+" OFF)
 option(WARTHOG_INTRIN_ALL "Enable march=native and support x86 intrinsics if able (based on system), supersedes all manual instruction sets" OFF)
 
+option(WARTHOG_GNU_DEBUG "Apply -D_GNU_SOURCE to all source file to test floating point numbers nan/infty" OFF)
+
 find_package(Threads REQUIRED)
 
 include(cmake/warthog.cmake)
@@ -23,7 +25,7 @@ add_library(warthog_compile INTERFACE)
 add_library(warthog::compile ALIAS warthog_compile)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 	target_compile_options(warthog_compile INTERFACE
-		$<$<BOOL:${WARTHOG_INT128}>:-march=native>)
+		$<$<BOOL:${WARTHOG_INT128}>:-march=native> $<$<BOOL:${WARTHOG_GNU_DEBUG}>:-D_GNU_SOURCE>)
 endif()
 
 add_library(warthog_core)
@@ -52,16 +54,26 @@ target_sources(warthog_core
 		${CMAKE_CURRENT_BINARY_DIR}/include/warthog/config.h
 	)
 
+
+add_library(warthog_apps_common)
+add_library(warthog::apps ALIAS warthog_apps_common)
+target_link_libraries(warthog_apps_common PUBLIC warthog::core)
+
 add_executable(warthog_app)
 add_executable(warthog::warthog ALIAS warthog_app)
 set_target_properties(warthog_app PROPERTIES OUTPUT_NAME "warthog")
-target_link_libraries(warthog_app PUBLIC warthog::core)
+target_link_libraries(warthog_app PUBLIC warthog::apps)
+
+add_executable(warthog_graph)
+add_executable(warthog::graph ALIAS warthog_graph)
+set_target_properties(warthog_graph PROPERTIES OUTPUT_NAME "graphog")
+target_link_libraries(warthog_graph PUBLIC warthog::apps)
 
 add_subdirectory(src)
 add_subdirectory(apps)
 
 
-install(TARGETS warthog_core warthog_app
+install(TARGETS warthog_core warthog_app warthog_graph
     RUNTIME 
         COMPONENT Runtime
     LIBRARY 

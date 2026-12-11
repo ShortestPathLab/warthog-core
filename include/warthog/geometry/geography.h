@@ -12,96 +12,133 @@
 namespace warthog::geometry
 {
 
-static const double EARTH_RADIUS    = 6371.0009;  // km
-static const double TWO_EARTH_RADII = 12742.0018; // km
+constexpr double EARTH_RADIUS    = 6371.0009;  // km
+constexpr double TWO_EARTH_RADII = 12742.0018; // km
 
 // Distance functions ordered by precision
-enum distance
+enum class gps_distance
 {
-	SPHERICAL,
-	GREAT_CIRCLE,
-	VINCENTY,
-	EXACT,
-	FAST,
-	HAVERSINE
+	spherical,
+	great_circle,
+	vincenty,
+	exact,
+	haversine,
+	fast,
+	approx,
 };
 
-// Compute distance using a Spherical Earth projected to a plane
+/// @brief Compute distance using a Spherical Earth projected to a plane
 double
-spherical_distance(double lat_a, double lon_a, double lat_b, double lon_b);
+spherical_distance(double lon_a, double lat_a, double lon_b, double lat_b);
 
-// Compute the distance between two points on a sphere.
+/// @brief Compute the distance between two points on a sphere.
 double
-great_circle_distance(double lat_a, double lon_a, double lat_b, double lon_b);
+great_circle_distance(double lon_a, double lat_a, double lon_b, double lat_b);
 
-// Compute the distance between two points using (a special case of) the
-// Vincenty formula.
+/// @brief Compute the distance between two points using (a special case of)
+/// the Vincenty formula.
 double
-vincenty_distance(double lat_a, double lon_a, double lat_b, double lon_b);
+vincenty_distance(double lon_a, double lat_a, double lon_b, double lat_b);
 
-// Iterative Vincenty, accurate to .6mm
+/// @brief Iterative Vincenty, accurate to .6mm
 double
-exact_distance(double lat_a, double lon_a, double lat_b, double lon_b);
+exact_distance(double lon_a, double lat_a, double lon_b, double lat_b);
 
-// Haversine using sin^2
+/// @brief Haversine using sin^2
 double
-haversine(double lat_a, double lon_a, double lat_b, double lon_b);
+haversine(double lon_a, double lat_a, double lon_b, double lat_b);
 
-// Haversine implement with sincospi
+/// @brief Haversine implement with sincospi
 double
-fast_haversine(double lat_a, double lon_a, double lat_b, double lon_b);
+fast_haversine(double lon_a, double lat_a, double lon_b, double lat_b);
 
-// Haversine approximation
+/// @brief Haversine approximation
 double
-haversine_approx(double lat_a, double lon_a, double lat_b, double lon_b);
+haversine_approx(double lon_a, double lat_a, double lon_b, double lat_b);
+
+/// @brief Compute distance type template type
+template<gps_distance D>
+double
+great_distance(double lon_a, double lat_a, double lon_b, double lat_b)
+{
+	if constexpr(D == gps_distance::spherical)
+	{
+		return spherical_distance(lon_a, lat_a, lon_b, lat_b);
+	}
+	else if constexpr(D == gps_distance::great_circle)
+	{
+		return great_circle_distance(lon_a, lat_a, lon_b, lat_b);
+	}
+	else if constexpr(D == gps_distance::vincenty)
+	{
+		return vincenty_distance(lon_a, lat_a, lon_b, lat_b);
+	}
+	else if constexpr(D == gps_distance::exact)
+	{
+		return exact_distance(lon_a, lat_a, lon_b, lat_b);
+	}
+	else if constexpr(D == gps_distance::haversine)
+	{
+		return haversine(lon_a, lat_a, lon_b, lat_b);
+	}
+	else if constexpr(D == gps_distance::fast)
+	{
+		return fast_haversine(lon_a, lat_a, lon_b, lat_b);
+	}
+	else if constexpr(D == gps_distance::approx)
+	{
+		return haversine_approx(lon_a, lat_a, lon_b, lat_b);
+	}
+	else { static_assert(false); }
+}
 
 // Get the bearing from pos1 to pos2
 double
-get_bearing(double lat_a, double lng_a, double lat_b, double lng_b);
+get_bearing(double lon_a, double lat_a, double lon_b, double lat_b);
 
 // Get the bearing of a location wrt North
 double
-true_bearing(double lat, double lng);
+true_bearing(double lon, double lat);
 
 // Get angle between (ABC) given the lat/long of the three points
 double
 get_angle(
-    double lat_a, double lng_a, double lat_b, double lng_b, double lat_c,
-    double lng_c);
+    double lon_a, double lat_a, double lon_b, double lat_b, double lon_c,
+    double lat_c);
 
 // Check whether, for three vectors rooted at the same point s, (sb) is between
 // (sa) and (sc).
 bool
 between(
-    double lat_a, double lng_a, double lat_b, double lng_b, double lat_c,
-    double lng_c);
+    double lon_a, double lat_a, double lon_b, double lat_b, double lon_c,
+    double lat_c);
 
 // Check whether vector (sb) is between (sa) and (sc)
 bool
 between(
-    double lat_s, double lng_s, double lat_a, double lng_a, double lat_b,
-    double lng_b, double lat_c, double lng_c);
+    double lon_s, double lat_s, double lon_a, double lat_a, double lon_b,
+    double lat_b, double lon_c, double lat_c);
 
 double
-get_bearing_xy(uint32_t lat1, uint32_t lng1, uint32_t lat2, uint32_t lng2);
+get_bearing_xy(uint32_t lon_a, uint32_t lat_a, uint32_t lon_b, uint32_t lat_b);
 
 double
-true_bearing_xy(uint32_t lng, uint32_t lat);
+true_bearing_xy(uint32_t lon, uint32_t lat);
 
 double
 get_angle_xy(
-    uint32_t lat_a, uint32_t lng_a, uint32_t lat_b, uint32_t lng_b,
-    uint32_t lat_c, uint32_t lng_c);
+    uint32_t lon_a, uint32_t lat_a, uint32_t lon_b, uint32_t lat_b,
+    uint32_t lon_c, uint32_t lat_c);
 
 bool
 between_xy(
-    uint32_t lat_a, uint32_t lng_a, uint32_t lat_b, uint32_t lng_b,
-    uint32_t lat_c, uint32_t lng_c);
+    uint32_t lon_a, uint32_t lat_a, uint32_t lon_b, uint32_t lat_b,
+    uint32_t lon_c, uint32_t lat_c);
 
 bool
 between_xy(
-    uint32_t lat_s, uint32_t lng_s, uint32_t lat_a, uint32_t lng_a,
-    uint32_t lat_b, uint32_t lng_b, uint32_t lat_c, uint32_t lng_c);
+    uint32_t lon_s, uint32_t lat_s, uint32_t lon_a, uint32_t lat_a,
+    uint32_t lon_b, uint32_t lat_b, uint32_t lon_c, uint32_t lat_c);
 
 } // namespace warthog::geometry
 

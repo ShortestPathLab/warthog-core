@@ -3,6 +3,7 @@
 #include <warthog/constants.h>
 
 #include <cmath>
+#include <algorithm>
 
 /* Writes result sine result sin(πa) to the location pointed to by sp
    Writes result cosine result cos(πa) to the location pointed to by cp
@@ -18,10 +19,18 @@ namespace warthog::geometry
 
 namespace
 {
+
+using namespace std;
+
 constexpr double PI_360
-    = 0.008'726'646'259'971'647'884'618'453'842'443'063'567;
+    = 0x0.023b'e8d4'4a53'a722'b83b'17d9'ba52'1713p0;
 constexpr double PI_180
-    = 0.017'453'292'519'943'295'769'236'907'684'886'127'134;
+    = 2 * PI_360;
+
+constexpr double D1_360
+    = 0x0.00b6'0b60'b60b'60b6'0b60'b60b'60b6'0b60p0;
+constexpr double D1_180
+    = 2 * D1_360;
 
 void
 sincospi(double a, double* sp, double* cp)
@@ -84,7 +93,7 @@ deg_to_rad(double deg)
 double
 rad_to_deg(double rad)
 {
-	return fmod(rad * 180 / M_PI + 360, 360);
+	return fmod(rad * (180 / M_PI) + 360, 360);
 }
 
 } // namespace
@@ -94,8 +103,13 @@ rad_to_deg(double rad)
 //
 // https://en.wikipedia.org/wiki/Geographical_distance
 double
-spherical_distance(double lat_a, double lon_a, double lat_b, double lon_b)
+spherical_distance(double lon_a, double lat_a, double lon_b, double lat_b)
 {
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+
 	double p1 = deg_to_rad(lat_a);
 	double l1 = deg_to_rad(lon_a);
 	double p2 = deg_to_rad(lat_b);
@@ -105,7 +119,7 @@ spherical_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 	double D_p   = p1 - p2;
 	double D_p_2 = D_p * D_p;
 
-	double cos_pm = cos((p1 + p2) / 2);
+	double cos_pm = cos((p1 + p2) * 0.5);
 	double x      = cos_pm * (l1 - l2);
 
 	return EARTH_RADIUS * sqrt(D_p_2 + x * x);
@@ -117,8 +131,13 @@ spherical_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 //
 // https://en.wikipedia.org/wiki/Great-circle_distance
 double
-great_circle_distance(double lat_a, double lon_a, double lat_b, double lon_b)
+great_circle_distance(double lon_a, double lat_a, double lon_b, double lat_b)
 {
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+
 	double p1 = deg_to_rad(lat_a);
 	double l1 = deg_to_rad(lon_a);
 	double p2 = deg_to_rad(lat_b);
@@ -131,7 +150,7 @@ great_circle_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 
 	double sigma = sin_p + cos_p * cos(D_l);
 
-	return EARTH_RADIUS * acos(sigma);
+	return EARTH_RADIUS * acos(clamp(sigma, -1.0, 1.0));
 }
 
 // The Vincenty formula is an iterative procedure which can be accurate up to
@@ -139,8 +158,13 @@ great_circle_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 //
 // https://en.wikipedia.org/wiki/Vincenty%27s_formulae
 double
-vincenty_distance(double lat_a, double lon_a, double lat_b, double lon_b)
+vincenty_distance(double lon_a, double lat_a, double lon_b, double lat_b)
 {
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+	
 	double p1 = deg_to_rad(lat_a);
 	double l1 = deg_to_rad(lon_a);
 	double p2 = deg_to_rad(lat_b);
@@ -155,7 +179,7 @@ vincenty_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 
 	double x_a = cos_p2 * sin(D_l);
 	double x_b = cos_p1 * sin_p2 - sin_p1 * cos_p2 * cos(D_l);
-	double num = pow(x_a, 2) + pow(x_b, 2);
+	double num = x_a*x_a + x_b*x_b;
 
 	double den = sin_p1 * sin_p2 + cos_p1 * cos_p2 * cos(D_l);
 
@@ -166,8 +190,13 @@ vincenty_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 //
 // http://www.movable-type.co.uk/scripts/latlong-vincenty.html
 double
-exact_distance(double lat_a, double lon_a, double lat_b, double lon_b)
+exact_distance(double lon_a, double lat_a, double lon_b, double lat_b)
 {
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+	
 	double a = 6378.137;       // semi-major axis
 	double b = 6356.752314245; // semi-minor axis
 	double f = (a - b) / a;    // flattening
@@ -238,52 +267,67 @@ exact_distance(double lat_a, double lon_a, double lat_b, double lon_b)
 // fast haversine from
 // https://developer.nvidia.com/blog/fast-great-circle-distance-calculation-cuda-c/
 double
-fast_haversine(double lat1, double lon1, double lat2, double lon2)
+fast_haversine(double lon_a, double lat_a, double lon_b, double lat_b)
 {
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+	
 	double c1, c2, dlat, dlon, d1, d2, dunce;
 
-	sincospi(lat1 / 180, &dunce, &c1);
-	sincospi(lat2 / 180, &dunce, &c2);
-	dlat = lat2 - lat1;
-	dlon = lon2 - lon1;
-	sincospi(dlat / 360, &d1, &dunce);
-	sincospi(dlon / 360, &d2, &dunce);
-	double t = d2 * d2 * c1 * c2;
-	double a = d1 * d1 + t;
+	sincospi(lat_a * D1_180, &dunce, &c1);
+	sincospi(lat_b * D1_180, &dunce, &c2);
+	dlat = lat_b - lat_a;
+	dlon = lon_b - lon_a;
+	sincospi(dlat * D1_360, &d1, &dunce);
+	sincospi(dlon * D1_360, &d2, &dunce);
+	double t = (d2 * d2) * (c1 * c2);
+	double a = (d1 * d1) + t;
 
 	// 2*R*asin...
-	return TWO_EARTH_RADII * asin(sqrt(a));
+	return TWO_EARTH_RADII * asin(clamp(sqrt(a), -1.0, 1.0));
 }
 
 // Approximate haversine function, meant for speed (again)
 // https://blog.utoctadel.com.ar/2016/05/20/fast-haversine.html
 double
-haversine_approx(double lat1, double lon1, double lat2, double lon2)
+haversine_approx(double lon_a, double lat_a, double lon_b, double lat_b)
 {
-	double l1 = cos((lat1 + lat2) * PI_360);
-	double Dl = fabs(lat1 - lat2) * PI_360;
-	double Dp = fabs(lon1 - lon2) * PI_360;
-	double f  = Dl * Dl + l1 * l1 * Dp * Dp;
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+	
+	double l1 = cos((lat_a + lat_b) * PI_360);
+	double Dl = fabs(lat_a - lat_b) * PI_360;
+	double Dp = fabs(lon_a - lon_b) * PI_360;
+	double f  = (Dl * Dl) + (l1 * l1) * (Dp * Dp);
 	double c  = atan2(sqrt(f), sqrt(1 - f));
 
 	return TWO_EARTH_RADII * c;
 }
 
 double
-haversine(double lat1, double lon1, double lat2, double lon2)
+haversine(double lon_a, double lat_a, double lon_b, double lat_b)
 {
-	double p_1   = deg_to_rad(lat1);
-	double p_2   = deg_to_rad(lat2);
+	assert(-180.0 <= lon_a && lon_a <= 180.0);
+	assert(-90.0 <= lat_a && lat_a <= 90.0);
+	assert(-180.0 <= lon_b && lon_b <= 180.0);
+	assert(-90.0 <= lat_b && lat_b <= 90.0);
+	
+	double p_1   = deg_to_rad(lat_a);
+	double p_2   = deg_to_rad(lat_b);
 	double D_p   = p_1 - p_2;
-	double D_l   = deg_to_rad(lon2 - lon1);
-	double hav_l = sin(D_l / 2);
+	double D_l   = deg_to_rad(lon_b - lon_a);
+	double hav_l = sin(D_l * 0.5);
 	hav_l       *= hav_l;
-	double hav_p = sin(D_p / 2);
+	double hav_p = sin(D_p * 0.5);
 	hav_p       *= hav_p;
 	double a     = cos(p_1) * cos(p_2) * hav_l;
 
 	// 2*R*asin...
-	return TWO_EARTH_RADII * asin(sqrt(hav_p + a));
+	return TWO_EARTH_RADII * asin(clamp(sqrt(hav_p + a), -1.0, 1.0));
 }
 
 // We calculate bearing with the following formula:
@@ -293,10 +337,10 @@ haversine(double lat1, double lon1, double lat2, double lon2)
 //   φ2,λ2 the end point
 //   Δλ is the difference in longitude
 double
-get_bearing(double lat_a, double lng_a, double lat_b, double lng_b)
+get_bearing(double lon_a, double lat_a, double lon_b, double lat_b)
 {
-	double l1 = deg_to_rad(lng_a);
-	double l2 = deg_to_rad(lng_b);
+	double l1 = deg_to_rad(lon_a);
+	double l2 = deg_to_rad(lon_b);
 	double p1 = deg_to_rad(lat_a);
 	double p2 = deg_to_rad(lat_b);
 	double y  = sin(l2 - l1) * cos(p2);
@@ -308,92 +352,91 @@ get_bearing(double lat_a, double lng_a, double lat_b, double lng_b)
 // We use the magnetic North (86°26′52.8″N 175°20′45.06″E) as to avoid angles
 // being 180° for all points.
 double
-true_bearing(double lat, double lng)
+true_bearing(double lon, double lat)
 {
 	return get_bearing(
-	    deg_to_rad(86.448), deg_to_rad(175.5968), deg_to_rad(lng),
-	    deg_to_rad(lat));
+	    deg_to_rad(175.5968), deg_to_rad(86.448),  deg_to_rad(lon), deg_to_rad(lat));
 }
 
 // The angle (ABC) is defined as the bearing from C to A when B is the origin.
 double
 get_angle(
-    double lat_a, double lng_a, double lat_b, double lng_b, double lat_c,
-    double lng_c)
+    double lon_a, double lat_a, double lon_b, double lat_b, double lon_c,
+    double lat_c)
 {
 	return get_bearing(
-	    lat_a - lat_b, lng_a - lng_b, lat_c - lat_b, lng_c - lng_b);
+	    lon_a - lon_b, lat_a - lat_b, lon_c - lon_b, lat_c - lat_b);
 }
 
 // This works by checking that the longitude of A and C differ in sign wrt B.
 bool
 between(
-    double lat_a, double lng_a, double lat_b, double lng_b, double lat_c,
-    double lng_c)
+    double lon_a, double lat_a, double lon_b, double lat_b, double lon_c,
+    double lat_c)
 {
-	return (lng_a - lng_b) * (lng_c - lng_b) < 0;
+	return (lon_a - lon_b) * (lon_c - lon_b) < 0;
 }
 
 // Variant of 'between' where we pass the origin.
 bool
 between(
-    double lat_o, double lng_o, double lat_a, double lng_a, double lat_b,
-    double lng_b, double lat_c, double lng_c)
+    double lon_o, double lat_o, double lon_a, double lat_a, double lon_b,
+    double lat_b, double lon_c, double lat_c)
 {
-	double lng_sa = lng_o - lng_a;
-	double lng_sb = lng_o - lng_b;
-	double lng_sc = lng_o - lng_c;
+	double lng_sa = lon_o - lon_a;
+	double lng_sb = lon_o - lon_b;
+	double lng_sc = lon_o - lon_c;
 	// TODO Offset latitudes too?
-	return between(lat_a, lng_sa, lat_b, lng_sb, lat_c, lng_sc);
+	return between(lng_sa, lat_a, lng_sb, lat_b, lng_sc, lat_c);
 }
 
 double
-get_bearing_xy(uint32_t lat1, uint32_t lng1, uint32_t lat2, uint32_t lng2)
+get_bearing_xy(uint32_t lon_a, uint32_t lat_a, uint32_t lon_b, uint32_t lat_b)
 {
 	return get_bearing(
-	    lat1 / warthog::DIMACS_RATIO, lng1 / warthog::DIMACS_RATIO,
-	    lat2 / warthog::DIMACS_RATIO, lng2 / warthog::DIMACS_RATIO);
+	    lon_a * warthog::DIMACS_RATIO_INV, lat_a * warthog::DIMACS_RATIO_INV,
+	    lon_b * warthog::DIMACS_RATIO_INV, lat_b * warthog::DIMACS_RATIO_INV);
 }
 
 double
-true_bearing_xy(uint32_t lng, uint32_t lat)
+true_bearing_xy(uint32_t lon, uint32_t lat)
 {
 	return true_bearing(
-	    lat / warthog::DIMACS_RATIO, lng / warthog::DIMACS_RATIO);
+	    lon * warthog::DIMACS_RATIO_INV, lat * warthog::DIMACS_RATIO_INV);
 }
 
 double
 get_angle_xy(
-    uint32_t lat_a, uint32_t lng_a, uint32_t lat_b, uint32_t lng_b,
-    uint32_t lat_c, uint32_t lng_c)
+    uint32_t lon_a, uint32_t lat_a, uint32_t lon_b, uint32_t lat_b,
+    uint32_t lon_c, uint32_t lat_c)
 {
 	return get_angle(
-	    lat_a / warthog::DIMACS_RATIO, lng_a / warthog::DIMACS_RATIO,
-	    lat_b / warthog::DIMACS_RATIO, lng_b / warthog::DIMACS_RATIO,
-	    lat_c / warthog::DIMACS_RATIO, lng_c / warthog::DIMACS_RATIO);
+	    lon_a * warthog::DIMACS_RATIO_INV, lat_a * warthog::DIMACS_RATIO_INV,
+	    lon_b * warthog::DIMACS_RATIO_INV, lat_b * warthog::DIMACS_RATIO_INV,
+	    lon_c * warthog::DIMACS_RATIO_INV, lat_c * warthog::DIMACS_RATIO_INV);
 }
 
 bool
 between_xy(
-    uint32_t lat_a, uint32_t lng_a, uint32_t lat_b, uint32_t lng_b,
-    uint32_t lat_c, uint32_t lng_c)
+    uint32_t lon_a, uint32_t lat_a, uint32_t lon_b, uint32_t lat_b,
+    uint32_t lon_c, uint32_t lat_c)
 {
 	return between(
-	    lat_a / warthog::DIMACS_RATIO, lng_a / warthog::DIMACS_RATIO,
-	    lat_b / warthog::DIMACS_RATIO, lng_b / warthog::DIMACS_RATIO,
-	    lat_c / warthog::DIMACS_RATIO, lng_c / warthog::DIMACS_RATIO);
+	    lon_a * warthog::DIMACS_RATIO_INV, lat_a * warthog::DIMACS_RATIO_INV,
+	    lon_b * warthog::DIMACS_RATIO_INV, lat_b * warthog::DIMACS_RATIO_INV,
+	    lon_c * warthog::DIMACS_RATIO_INV, lat_c * warthog::DIMACS_RATIO_INV);
 }
 
 bool
 between_xy(
-    uint32_t lat_s, uint32_t lng_s, uint32_t lat_a, uint32_t lng_a,
-    uint32_t lat_b, uint32_t lng_b, uint32_t lat_c, uint32_t lng_c)
+    uint32_t lon_s, uint32_t lat_s, uint32_t lon_a, uint32_t lat_a,
+    uint32_t lon_b, uint32_t lat_b, uint32_t lon_c, uint32_t lat_c)
 {
 	return between(
-	    lat_s / warthog::DIMACS_RATIO, lng_s / warthog::DIMACS_RATIO,
-	    lat_a / warthog::DIMACS_RATIO, lng_a / warthog::DIMACS_RATIO,
-	    lat_b / warthog::DIMACS_RATIO, lng_b / warthog::DIMACS_RATIO,
-	    lat_c / warthog::DIMACS_RATIO, lng_c / warthog::DIMACS_RATIO);
+	    lon_s * warthog::DIMACS_RATIO_INV, lat_s * warthog::DIMACS_RATIO_INV,
+	    lon_a * warthog::DIMACS_RATIO_INV, lat_a * warthog::DIMACS_RATIO_INV,
+	    lon_b * warthog::DIMACS_RATIO_INV, lat_b * warthog::DIMACS_RATIO_INV,
+	    lon_c * warthog::DIMACS_RATIO_INV, lat_c * warthog::DIMACS_RATIO_INV);
 }
 
 } // namespace warthog::geometry

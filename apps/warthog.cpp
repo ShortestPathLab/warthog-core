@@ -1,11 +1,10 @@
-// warthog.cpp
-//
-// Pulls together a variety of different algorithms
-// for pathfinding on grid graphs.
-//
-// @author: dharabor
-// @created: 2016-11-23
-//
+/// @file warthog.cpp
+///
+/// Pulls together a variety of different algorithms
+/// for pathfinding on grids.
+///
+/// @author dharabor & Ryan Hechenberger
+/// @date 2016-11-23
 
 #include <warthog/config.h>
 
@@ -30,7 +29,6 @@
 #endif
 
 #include "cfg.h"
-#include <getopt.h>
 
 #include <cmath>
 #include <filesystem>
@@ -351,7 +349,26 @@ run_experiments(
 			}
 		}
 #endif
-
+		char value_buffer[64];
+		std::string_view value_view = "-";
+		if(auto r = warthog::util::to_chars_sig(
+		       +value_buffer, +value_buffer + 40, sol.sum_of_edge_costs_, 15);
+		   r.ec == std::errc{})
+		{
+			value_view = std::string_view(+value_buffer, r.ptr - value_buffer);
+		}
+		char value2_buffer[64];
+		std::string_view value2_view = "-";
+		if(exp->distance())
+		{
+			if(auto r = warthog::util::to_chars_sig(
+			       +value2_buffer, +value2_buffer + 40, *exp->distance(), 15);
+			   r.ec == std::errc{})
+			{
+				value2_view
+				    = std::string_view(+value_buffer, r.ptr - value_buffer);
+			}
+		}
 		out << scen.run.get_experiment_at() << "\t"
 		    << scen.run.get_snapshot_at() << "\t" << alg_name << "\t"
 		    << sol.met_.nodes_expanded_ << "\t" << sol.met_.nodes_generated_
@@ -359,12 +376,8 @@ run_experiments(
 		    << sol.met_.nodes_surplus_ << "\t" << sol.met_.heap_ops_ << "\t"
 		    << sol.met_.time_elapsed_nano_.count() << "\t"
 		    << (!sol.path_.empty() ? sol.path_.size() - 1 : 0) << "\t"
-		    << sol.sum_of_edge_costs_ << "\t";
-		if(exp->distance())
-			out << *exp->distance();
-		else
-			out << '-';
-		out << "\t" << scen.mgr->last_file_loaded() << std::endl;
+		    << value_view << "\t" << value2_view << "\t"
+		    << scen.mgr->last_file_loaded() << std::endl;
 
 		if(checkopt)
 		{

@@ -10,5 +10,6 @@
 #cmakedefine WARTHOG_INTRIN_ALL
 #cmakedefine WARTHOG_BMI
 #cmakedefine WARTHOG_BMI2
+#cmakedefine WARTHOG_GNU_DEBUG
 
 #endif // WARTHOG_APP_CONFIG_H
