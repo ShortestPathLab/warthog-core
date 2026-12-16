@@ -11,7 +11,7 @@
 
 #include <warthog/forward.h>
 
-#include "pairing_heap.h"
+#include <warthog/util/pairing_heap.h>
 #include <warthog/search/search_node.h>
 
 #include <cassert>

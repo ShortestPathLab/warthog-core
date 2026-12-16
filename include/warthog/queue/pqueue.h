@@ -58,6 +58,20 @@ public:
 
 	// reprioritise the specified element (up or down)
 	void
+	raise_key(search::search_node* val)
+	{
+		assert(val->get_priority() < queuesize_);
+		heapify_up(val->get_priority());
+	}
+
+	void
+	lower_key(search::search_node* val)
+	{
+		heapify_down(val->get_priority());
+	}
+
+	// reprioritise the specified element (up or down)
+	void
 	decrease_key(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);

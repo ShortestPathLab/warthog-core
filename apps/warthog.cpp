@@ -23,9 +23,9 @@
 #include <warthog/search/search.h>
 #include <warthog/search/unidirectional_search.h>
 #include <warthog/search/vl_gridmap_expansion_policy.h>
-#include <warthog/util/pqueue.h>
-#include <warthog/util/quick_bqueue.h>
-#include <warthog/util/avx_queue.h>
+#include <warthog/queue/pqueue.h>
+#include <warthog/queue/pairing_queue.h>
+#include <warthog/queue/avx_queue.h>
 #include <warthog/util/focal_heap.h>
 #include <warthog/util/string.h>
 #include <warthog/util/timer.h>
