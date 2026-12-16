@@ -22,10 +22,54 @@
 namespace warthog::util
 {
 
+struct avx_bucket_value
+{
+	alignas(8*4) float d[8];
+
+	std::pair<float, int> argmax() const noexcept
+	{
+		__m256 reduct = _mm256_load_ps(+d);
+		auto half = _mm256_movehdup_ps(reduct);
+		auto max4 = _mm256_max_ps(reduct,half);
+		auto max4p = _mm256_permute_ps(max4, 0b00001010);
+		auto max2 = _mm256_max_ps(max4,max4p);
+		auto max2ub = _mm256_extractf128_ps(max2, 1);
+		auto max1 = _mm_max_ps(_mm256_castps256_ps128(max2), max2ub);
+		float maxv = _mm_cvtss_f32(max1);
+		auto repval = _mm256_broadcastss_ps(max1);
+		// get index
+		auto eqval = _mm256_cmp_ps(repval, reduct, _CMP_EQ_OQ);
+		int pos = _mm256_movemask_ps(eqval);
+		[[assume(pos != 0)]];
+		pos = std::countr_zero(static_cast<uint32_t>(pos));
+		return {maxv, pos};
+	}
+
+	std::pair<float, int> argmin() const noexcept
+	{
+		__m256 reduct = _mm256_load_ps(+d);
+		auto half = _mm256_movehdup_ps(reduct);
+		auto max4 = _mm256_min_ps(reduct,half);
+		auto max4p = _mm256_permute_ps(max4, 0b00001010);
+		auto max2 = _mm256_min_ps(max4,max4p);
+		auto max2ub = _mm256_extractf128_ps(max2, 1);
+		auto max1 = _mm_min_ps(_mm256_castps256_ps128(max2), max2ub);
+		float maxv = _mm_cvtss_f32(max1);
+		auto repval = _mm256_broadcastss_ps(max1);
+		// get index
+		auto eqval = _mm256_cmp_ps(repval, reduct, _CMP_EQ_OQ);
+		int pos = _mm256_movemask_ps(eqval);
+		[[assume(pos != 0)]];
+		pos = std::countr_zero(static_cast<uint32_t>(pos));
+		return {maxv, pos};
+	}
+};
+
+template <bool MinQ = true>
 class avx_queue
 {
 public:
-	static consteval float node_null() noexcept { return std::numeric_limits<float>::max(); }
+	static consteval float node_null() noexcept { return MinQ ? std::numeric_limits<float>::max() : std::numeric_limits<float>::min(); }
 	// static consteval float root_null() noexcept { return std::numeric_limits<float>::min(); }
 
 	static consteval size_t block8() noexcept { return 1; }
@@ -33,53 +77,7 @@ public:
 	static consteval uint32_t block8_pow() noexcept { return static_cast<uint32_t>(3u); }
 	static consteval uint32_t block8_mask() noexcept { return ~(~0u << block8_pow()); }
 
-	struct bucket_value
-	{
-		alignas(8*4) float d[8];
-
-		std::pair<float, int> argmax() const noexcept
-		{
-			__m256 reduct = _mm256_load_ps(+d);
-			auto half = _mm256_movehdup_ps(reduct);
-			auto max4 = _mm256_max_ps(reduct,half);
-			auto max4p = _mm256_permute_ps(max4, 0b00001010);
-			auto max2 = _mm256_max_ps(max4,max4p);
-			auto max2ub = _mm256_extractf128_ps(max2, 1);
-			auto max1 = _mm_max_ps(_mm256_castps256_ps128(max2), max2ub);
-			float maxv = _mm_cvtss_f32(max1);
-			auto repval = _mm256_broadcastss_ps(max1);
-			// get index
-			auto eqval = _mm256_cmp_ps(repval, reduct, _CMP_EQ_OQ);
-			int pos = _mm256_movemask_ps(eqval);
-			[[assume(pos != 0)]];
-			pos = std::countr_zero(static_cast<uint32_t>(pos));
-			return {maxv, pos};
-		}
-
-		std::pair<float, int> argmin() const noexcept
-		{
-			__m256 reduct = _mm256_load_ps(+d);
-			auto half = _mm256_movehdup_ps(reduct);
-			auto max4 = _mm256_min_ps(reduct,half);
-			auto max4p = _mm256_permute_ps(max4, 0b00001010);
-			auto max2 = _mm256_min_ps(max4,max4p);
-			auto max2ub = _mm256_extractf128_ps(max2, 1);
-			auto max1 = _mm_min_ps(_mm256_castps256_ps128(max2), max2ub);
-			float maxv = _mm_cvtss_f32(max1);
-			auto repval = _mm256_broadcastss_ps(max1);
-			// get index
-			auto eqval = _mm256_cmp_ps(repval, reduct, _CMP_EQ_OQ);
-			int pos = _mm256_movemask_ps(eqval);
-			[[assume(pos != 0)]];
-			pos = std::countr_zero(static_cast<uint32_t>(pos));
-			return {maxv, pos};
-		}
-
-		void init() noexcept
-		{
-			std::fill_n(d, block_count(), node_null());
-		}
-	};
+	using bucket_value = avx_bucket_value;
 
 	avx_queue(uint32_t size = 1024) : bucketsize_{(size + block8_mask()) / block8_pow()}
 	{
@@ -132,7 +130,7 @@ public:
 	{
 		if(queuesize_ == 0) { return nullptr; }
 
-		auto [bucket_f,bucket_i] = heap_[0].argmin();
+		auto [bucket_f,bucket_i] = bucket_pri_high(heap_[0]);
 		heap_[0].d[bucket_i] = node_null();
 		search::search_node* ans = elts_[bucket_i];
 		ans->set_priority(warthog::INF32);
@@ -230,6 +228,28 @@ private:
 	std::unique_ptr<search::search_node*[]> elts_;
 	uint32_t heap_ops_ = 0;
 
+	static void init_bucket(bucket_value& B) noexcept
+	{
+		std::fill_n(+B.d, block_count(), node_null());
+	}
+
+	static auto bucket_pri_high(bucket_value& B) noexcept
+	{
+		if constexpr (MinQ) {
+			return B.argmin();
+		} else {
+			return B.argmax();
+		}
+	}
+	static auto bucket_pri_low(bucket_value& B) noexcept
+	{
+		if constexpr (MinQ) {
+			return B.argmax();
+		} else {
+			return B.argmin();
+		}
+	}
+
 	bucket_value* get_bucket(uint32_t index)
 	{
 		uint32_t bucket = index >> block8_pow();
@@ -244,7 +264,7 @@ private:
 			}
 			assert(bucket < bucketsize_);
 			bucket_value& v = heap_[bucket];
-			v.init();
+			init_bucket(v);
 			return &v;
 		}
 		return &heap_[bucket];
@@ -262,7 +282,7 @@ private:
 		while(bucket > 0)
 		{
 			uint32_t parent = (bucket - 1) >> 1;
-			auto [parent_f,parent_i] = heap[parent].argmax();
+			auto [parent_f,parent_i] = bucket_pri_low(heap[parent]);
 			if(value < parent_f)
 			{
 				// move up
@@ -294,10 +314,10 @@ private:
 			{break;}
 			uint32_t child2 = (bucket << 1) + 2;
 			uint32_t which  = child1;
-			auto [which_f,which_i] = heap[child1].argmin();
+			auto [which_f,which_i] = bucket_pri_high(heap[child1]);
 			if(child2 < buckets)
 			{
-				auto [child2_f,child2_i] = heap[child2].argmin();
+				auto [child2_f,child2_i] = bucket_pri_high(heap[child2]);
 				if (child2_f < which_f) {
 					// child2 is smaller
 					which_f = child2_f;

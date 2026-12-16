@@ -1,24 +1,23 @@
-#ifndef WARTHOG_UTIL_PQUEUE_H
-#define WARTHOG_UTIL_PQUEUE_H
+#ifndef WARTHOG_QUEUE_BINARY_QUEUE_H
+#define WARTHOG_QUEUE_BINARY_QUEUE_H
 
-/// @file pqueue.h
+/// @file binary_queue.h
 ///
 /// A min priority queue. Loosely based on an implementation from HOG
 /// by Nathan Sturtevant.
 ///
 /// @author dharabor
-/// @date 09/08/2012
-//
+/// @date 2012-08-09
 
 #include <warthog/search/search_node.h>
 
 #include <cassert>
 #include <iostream>
+#include <memory>
+#include <utility>
 
 namespace warthog::util
 {
-
-class search_node;
 
 struct min_q
 {
@@ -30,23 +29,17 @@ struct max_q
 	static const bool is_min_ = false;
 };
 
-template<class Comparator = search::cmp_less_search_node, class QType = min_q>
-class pqueue
+template<class Comparator = std::less<search::search_node>>
+class binary_queue
 {
 public:
-	pqueue(Comparator* cmp, unsigned int size = 1024) : pqueue(size)
-	{
-		cmp_ = cmp;
-	}
-
-	pqueue(unsigned int size = 1024)
-	    : maxsize_(size), minqueue_(QType().is_min_), queuesize_(0), elts_(0),
-	      heap_ops_(0)
+	binary_queue(Comparator cmp, unsigned int size = 1024) : cmp_{std::move(cmp)}
 	{
 		resize(size);
 	}
 
-	~pqueue() { delete[] elts_; }
+	binary_queue(unsigned int size = 1024) : binary_queue(Comparator{}, size)
+	{ }
 
 	// removes all elements from the pqueue
 	void
@@ -56,35 +49,18 @@ public:
 		heap_ops_  = 0;
 	}
 
-	// reprioritise the specified element (up or down)
 	void
-	raise_key(search::search_node* val)
+	decrease_key(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);
 		heapify_up(val->get_priority());
 	}
 
 	void
-	lower_key(search::search_node* val)
-	{
-		heapify_down(val->get_priority());
-	}
-
-	// reprioritise the specified element (up or down)
-	void
-	decrease_key(search::search_node* val)
-	{
-		assert(val->get_priority() < queuesize_);
-		minqueue_ ? heapify_up(val->get_priority())
-		          : heapify_down(val->get_priority());
-	}
-
-	void
 	increase_key(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);
-		minqueue_ ? heapify_down(val->get_priority())
-		          : heapify_up(val->get_priority());
+		heapify_down(val->get_priority());
 	}
 
 	// add a new element to the pqueue
@@ -121,7 +97,7 @@ public:
 
 	// @return true if heap contains search node @param n
 	// and return false if it does not
-	inline bool
+	bool
 	contains(search::search_node* n)
 	{
 		unsigned int index = n->get_priority();
@@ -130,7 +106,7 @@ public:
 	}
 
 	// retrieve the top element without removing it
-	inline search::search_node*
+	search::search_node*
 	peek()
 	{
 		if(queuesize_ > 0) { return this->elts_[0]; }
@@ -143,16 +119,10 @@ public:
 		return heap_ops_;
 	}
 
-	inline uint32_t
+	uint32_t
 	size()
 	{
 		return queuesize_;
-	}
-
-	inline bool
-	is_minqueue()
-	{
-		return minqueue_;
 	}
 
 	void
@@ -172,12 +142,11 @@ public:
 	}
 
 private:
-	unsigned int maxsize_;
-	bool minqueue_;
-	unsigned int queuesize_;
-	search::search_node** elts_;
-	Comparator* cmp_;
-	uint32_t heap_ops_;
+	std::unique_ptr<search::search_node*[]> elts_;
+	uint32_t maxsize_ = 0;
+	uint32_t queuesize_ = 0;
+	uint32_t heap_ops_ = 0;
+	Comparator cmp_ = {};
 
 	// reorders the subpqueue containing elts_[index]
 	void
@@ -188,7 +157,7 @@ private:
 		while(index > 0)
 		{
 			unsigned int parent = (index - 1) >> 1;
-			if((*cmp_)(*elts_[index], *elts_[parent]))
+			if(cmp_(*elts_[index], *elts_[parent]))
 			// if(*elts_[index] < *elts_[parent])
 			{
 				swap(parent, index);
@@ -211,14 +180,14 @@ private:
 			unsigned int child2 = (index << 1) + 2;
 			unsigned int which  = child1;
 			if((child2 < queuesize_)
-			   && (*cmp_)(*elts_[child2], *elts_[child1]))
+			   && cmp_(*elts_[child2], *elts_[child1]))
 			//*elts_[child2] < *elts_[child1])
 			{
 				which = child2;
 			}
 
 			// swap child with parent if necessary
-			if((*cmp_)(*elts_[which], *elts_[index]))
+			if(cmp_(*elts_[which], *elts_[index]))
 			// if(*elts_[which] < *elts_[index])
 			{
 				swap(index, which);
@@ -241,18 +210,14 @@ private:
 			throw std::logic_error("newsize < queuesize_");
 		}
 
-		search::search_node** tmp = new search::search_node* [newsize] { };
-		for(unsigned int i = 0; i < queuesize_; i++)
-		{
-			tmp[i] = elts_[i];
-		}
-		delete[] elts_;
-		elts_    = tmp;
+		auto tmp = std::make_unique<search::search_node*[]>(newsize);
+		std::copy_n(elts_.get(), queuesize_, tmp.get());
+		elts_    = std::move(tmp);
 		maxsize_ = newsize;
 	}
 
 	// swap the positions of two nodes in the underlying array
-	inline void
+	void
 	swap(unsigned int index1, unsigned int index2)
 	{
 		assert(index1 < queuesize_ && index2 < queuesize_);
@@ -265,9 +230,6 @@ private:
 	}
 };
 
-using pqueue_min = pqueue<search::cmp_less_search_node, min_q>;
-using pqueue_max = pqueue<search::cmp_greater_search_node, max_q>;
-
 }
 
-#endif // WARTHOG_UTIL_PQUEUE_H
+#endif // WARTHOG_QUEUE_BINARY_QUEUE_H
