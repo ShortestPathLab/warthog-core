@@ -8,7 +8,6 @@
 ///
 /// @author dharabor
 /// @date 09/08/2012
-//
 
 #include <warthog/search/search_node.h>
 #include <warthog/util/intrin.h>
@@ -18,41 +17,29 @@
 #include <bit>
 #include <limits>
 #include <algorithm>
-
 #include <cmath>
 
 namespace warthog::util
 {
 
-template <size_t Block8_P2 = 0>
 class avx_queue
 {
 public:
-	static_assert(Block8_P2 <= 1);
 	static consteval float node_null() noexcept { return std::numeric_limits<float>::max(); }
 	// static consteval float root_null() noexcept { return std::numeric_limits<float>::min(); }
 
-	static consteval size_t block8() noexcept { return 1u << Block8_P2; }
+	static consteval size_t block8() noexcept { return 1; }
 	static consteval size_t block_count() noexcept { return block8() * 8; }
-	static consteval uint32_t block8_pow() noexcept { return static_cast<uint32_t>(3u + Block8_P2); }
+	static consteval uint32_t block8_pow() noexcept { return static_cast<uint32_t>(3u); }
 	static consteval uint32_t block8_mask() noexcept { return ~(~0u << block8_pow()); }
 
 	struct bucket_value
 	{
-		alignas(8*4) float d[block_count()];
+		alignas(8*4) float d[8];
 
 		std::pair<float, int> argmax() const noexcept
 		{
-			__m256 full[block8()];
-			for (size_t i = 0; i < block8(); ++i) {
-				full[i] = _mm256_load_ps(+d + 8*i);
-			}
-			__m256 reduct;
-			if constexpr (Block8_P2 == 0) {
-				reduct = full[0];
-			} else if constexpr (Block8_P2 == 1) {
-				reduct = _mm256_max_ps(full[0],full[1]);
-			}
+			__m256 reduct = _mm256_load_ps(+d);
 			auto half = _mm256_movehdup_ps(reduct);
 			auto max4 = _mm256_max_ps(reduct,half);
 			auto max4p = _mm256_permute_ps(max4, 0b00001010);
@@ -62,38 +49,16 @@ public:
 			float maxv = _mm_cvtss_f32(max1);
 			auto repval = _mm256_broadcastss_ps(max1);
 			// get index
-			int pos;
-			if constexpr (Block8_P2 == 0) {
-				auto eqval = _mm256_cmp_ps(repval, full[0], _CMP_EQ_OQ);
-				pos = _mm256_movemask_ps(eqval);
-				[[assume(pos != 0)]];
-				pos = std::countr_zero(static_cast<uint32_t>(pos));
-			} else if constexpr (Block8_P2 == 1) {
-				auto eqval = _mm256_cmp_ps(repval, full[0], _CMP_EQ_OQ);
-				pos = _mm256_movemask_ps(eqval);
-				eqval = _mm256_cmp_ps(repval, full[1], _CMP_EQ_OQ);
-				int pos2 =  _mm256_movemask_ps(eqval);
-				[[assume(pos != 0 || pos2 != 0)]];
-				pos = pos != 0 ? std::countr_zero(static_cast<uint32_t>(pos))
-					: std::countr_zero(static_cast<uint32_t>(pos2)) + 8;
-			}
-			assert(0 <= pos && pos < block_count());
-			[[assume(0 <= pos && pos < block_count())]];
+			auto eqval = _mm256_cmp_ps(repval, reduct, _CMP_EQ_OQ);
+			int pos = _mm256_movemask_ps(eqval);
+			[[assume(pos != 0)]];
+			pos = std::countr_zero(static_cast<uint32_t>(pos));
 			return {maxv, pos};
 		}
 
 		std::pair<float, int> argmin() const noexcept
 		{
-			__m256 full[block8()];
-			for (size_t i = 0; i < block8(); ++i) {
-				full[i] = _mm256_load_ps(+d + 8*i);
-			}
-			__m256 reduct;
-			if constexpr (Block8_P2 == 0) {
-				reduct = full[0];
-			} else if constexpr (Block8_P2 == 1) {
-				reduct = _mm256_min_ps(full[0],full[1]);
-			}
+			__m256 reduct = _mm256_load_ps(+d);
 			auto half = _mm256_movehdup_ps(reduct);
 			auto max4 = _mm256_min_ps(reduct,half);
 			auto max4p = _mm256_permute_ps(max4, 0b00001010);
@@ -103,23 +68,10 @@ public:
 			float maxv = _mm_cvtss_f32(max1);
 			auto repval = _mm256_broadcastss_ps(max1);
 			// get index
-			int pos;
-			if constexpr (Block8_P2 == 0) {
-				auto eqval = _mm256_cmp_ps(repval, full[0], _CMP_EQ_OQ);
-				pos = _mm256_movemask_ps(eqval);
-				[[assume(pos != 0)]];
-				pos = std::countr_zero(static_cast<uint32_t>(pos));
-			} else if constexpr (Block8_P2 == 1) {
-				auto eqval = _mm256_cmp_ps(repval, full[0], _CMP_EQ_OQ);
-				pos = _mm256_movemask_ps(eqval);
-				eqval = _mm256_cmp_ps(repval, full[1], _CMP_EQ_OQ);
-				int pos2 =  _mm256_movemask_ps(eqval);
-				[[assume(pos != 0 || pos2 != 0)]];
-				pos = pos != 0 ? std::countr_zero(static_cast<uint32_t>(pos))
-					: std::countr_zero(static_cast<uint32_t>(pos2)) + 8;
-			}
-			assert(0 <= pos && pos < block_count());
-			[[assume(0 <= pos && pos < block_count())]];
+			auto eqval = _mm256_cmp_ps(repval, reduct, _CMP_EQ_OQ);
+			int pos = _mm256_movemask_ps(eqval);
+			[[assume(pos != 0)]];
+			pos = std::countr_zero(static_cast<uint32_t>(pos));
 			return {maxv, pos};
 		}
 

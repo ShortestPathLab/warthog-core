@@ -20,7 +20,7 @@ class octile_heuristic
 {
 public:
 	constexpr octile_heuristic(uint32_t mapwidth, uint32_t mapheight)
-	    : mapwidth_(mapwidth), hscale_(1.0)
+	    : mapwidth_(mapwidth)
 	{ }
 
 	~octile_heuristic() { }
@@ -32,9 +32,9 @@ public:
 		int32_t dy = std::abs(y - y2);
 		if(dx < dy)
 		{
-			return (dx * warthog::DBL_ROOT_TWO + (dy - dx)) * hscale_;
+			return (dx * warthog::DBL_ROOT_TWO + (dy - dx));
 		}
-		return (dy * warthog::DBL_ROOT_TWO + (dx - dy)) * hscale_;
+		return (dy * warthog::DBL_ROOT_TWO + (dx - dy));
 	}
 
 	double
@@ -53,18 +53,6 @@ public:
 		hv->lb_ = h(hv->from_, hv->to_);
 	}
 
-	void
-	set_hscale(double hscale)
-	{
-		hscale_ = hscale;
-	}
-
-	double
-	get_hscale()
-	{
-		return hscale_;
-	}
-
 	constexpr size_t
 	mem()
 	{
@@ -73,7 +61,6 @@ public:
 
 private:
 	unsigned int mapwidth_;
-	double hscale_;
 };
 
 } // namespace warthog::heuristic
