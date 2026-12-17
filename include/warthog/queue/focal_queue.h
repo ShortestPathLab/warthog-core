@@ -1,5 +1,5 @@
-#ifndef WARTHOG_UTIL_FOCAL_HEAP_H
-#define WARTHOG_UTIL_FOCAL_HEAP_H
+#ifndef WARTHOG_QUEUE_FOCAL_QUEUE_H
+#define WARTHOG_QUEUE_FOCAL_QUEUE_H
 
 /// @file pqueue.h
 ///
@@ -18,20 +18,34 @@
 #include <cassert>
 #include <vector>
 #include <algorithm>
+#include <type_traits>
 
-namespace warthog::util
+namespace warthog::queue
 {
 
-class focal_heap
+struct focal_tree_node
+{
+	pairing_heap_value<double> open_list; // shares two heaps
+	pairing_heap_value<double> focal_list;
+	util::pointer_tagging_lsb node;
+};
+
+template <typename CostFunctor>
+struct focal_negate_cost : CostFunctor
+{
+	using CostFunctor::CostFunctor;
+	auto operator()(const auto& v) const
+	{
+		return -static_cast<const CostFunctor&>(*this)(v);
+	}
+};
+
+template <typename OpenCost = search::search_node_get_f, typename FocalCost = focal_negate_cost<search::search_node_get_g>>
+class focal_queue
 {
 public:
+	using tree_node = focal_tree_node;
 
-	struct tree_node
-	{
-		pairing_heap_value<double> open_list; // shares two heaps
-		pairing_heap_value<double> focal_list;
-		pointer_tagging_lsb node;
-	};
 	static constexpr pairing_heap_value<double>& get_open_list(tree_node& n) noexcept
 	{
 		return n.open_list;
@@ -41,10 +55,15 @@ public:
 		return n.focal_list;
 	}
 
-	focal_heap(double w_value, unsigned int size = 1024) : focal_w_(w_value)
+	focal_queue(double w_value, OpenCost open_cost = {}, FocalCost focal_cost = {}, unsigned int size = 1024)
+		: focal_w_{w_value}, open_cost_{std::move(open_cost)}, focal_cost_{std::move(focal_cost)}
+		
 	{
 		elems_.reserve(size);
 	}
+	focal_queue()
+		: focal_queue(1.0)
+	{ }
 
 	double get_w_value() const noexcept
 	{
@@ -70,36 +89,41 @@ public:
 
 	// reprioritise the specified element (up or down)
 	void
-	decrease_key(search::search_node* val)
+	increase_priority(search::search_node* val)
 	{
 		assert(contains(val));
 		pairing_heap_id i = static_cast<pairing_heap_id>(val->get_priority());
 		tree_node& n = elems_[(uint32_t)i];
-		n.open_list.set_value(val->get_f());
-		n.focal_list.set_value(val->get_g());
+		node_set_value_(*val, n);
 		if (n.node.value<1>() == 0) {
 			// open list
-			if (!n.open_list.get_parent().is_none() && n.open_list.get_value() < elems_[(uint32_t)n.open_list.get_parent()].open_list.get_value()) {
-				pairing_heap_detach(i, &n.open_list, elems_ | std::views::transform(get_open_list));
-				open_root_ = pairing_heap_merge(open_root_, i, elems_ | std::views::transform(get_open_list)).first;
-			}
+			open_root_ = pairing_heap_increase_priority(open_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
 		} else {
 			// focal list
-			if (!n.open_list.get_parent().is_none() && n.open_list.get_value() < elems_[(uint32_t)n.open_list.get_parent()].open_list.get_value()) {
-				pairing_heap_detach(i, &n.open_list, elems_ | std::views::transform(get_open_list));
-				wopen_root_ = pairing_heap_merge(wopen_root_, i, elems_ | std::views::transform(get_open_list)).first;
-			}
-			if (!n.focal_list.get_parent().is_none() && n.focal_list.get_value() < elems_[(uint32_t)n.focal_list.get_parent()].focal_list.get_value()) {
-				pairing_heap_detach(i, &n.focal_list, elems_ | std::views::transform(get_focal_list));
-				focal_root_ = pairing_heap_merge(focal_root_, i, elems_ | std::views::transform(get_focal_list)).first;
-			}
+			wopen_root_ = pairing_heap_increase_priority(wopen_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
+			pairing_heap_id nr = pairing_heap_remove(focal_root_, i, &n.focal_list, elems_ | std::views::transform(get_focal_list));
+			focal_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].focal_list, i, &n.focal_list, elems_ | std::views::transform(get_focal_list)).first;
 		}
 	}
 
 	void
-	increase_key(search::search_node*)
+	decrease_priority(search::search_node* val)
 	{
-		throw std::logic_error("quick_bqueue::increase_key not supported");
+		assert(contains(val));
+		pairing_heap_id i = static_cast<pairing_heap_id>(val->get_priority());
+		tree_node& n = elems_[(uint32_t)i];
+		node_set_value_(*val, n);
+		if (n.node.value<1>() == 0) {
+			// open list
+			pairing_heap_id nr = pairing_heap_remove(open_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
+			open_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].open_list, i, &n.open_list, elems_ | std::views::transform(get_open_list)).first;
+		} else {
+			// focal list
+			pairing_heap_id nr = pairing_heap_remove(wopen_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
+			wopen_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].open_list, i, &n.open_list, elems_ | std::views::transform(get_open_list)).first;
+			nr = pairing_heap_remove(focal_root_, i, &n.focal_list, elems_ | std::views::transform(get_focal_list));
+			focal_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].focal_list, i, &n.focal_list, elems_ | std::views::transform(get_focal_list)).first;
+		}
 	}
 
 	// add a new element to the pqueue
@@ -108,9 +132,7 @@ public:
 	{
 		assert(!contains(val));
 		auto [i,n] = new_node_(val);
-		n->focal_list.set_value(val->get_g());
-		n->open_list.set_value(val->get_f());
-		val->set_priority((uint32_t)i);
+		node_set_value_(*val, *n);
 		n->node.set(val);
 
 		if (focal_root_.is_none())
@@ -287,6 +309,14 @@ private:
 	uint32_t size_ = 0;
 	std::vector<tree_node> elems_;
 	std::vector<pairing_heap_id> reuse_;
+	[[no_unique_address]] OpenCost open_cost_;
+	[[no_unique_address]] FocalCost focal_cost_;
+
+	void node_set_value_(search::search_node& n, tree_node& t)
+	{
+		t.open_list.set_value(open_cost_(n));
+		t.focal_list.set_value(focal_cost_(n));
+	}
 
 	std::pair<pairing_heap_id, tree_node*> new_node_(search::search_node* n)
 	{
@@ -313,4 +343,4 @@ private:
 
 }
 
-#endif // WARTHOG_UTIL_FOCAL_HEAP_H
+#endif // WARTHOG_QUEUE_FOCAL_QUEUE_H

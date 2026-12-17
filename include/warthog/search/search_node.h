@@ -222,7 +222,7 @@ struct search_node
 struct cmp_less_search_node
 {
 	inline bool
-	operator()(const search_node& first, const search_node& second)
+	operator()(const search_node& first, const search_node& second) const noexcept
 	{
 		return first < second;
 	}
@@ -231,7 +231,7 @@ struct cmp_less_search_node
 struct cmp_greater_search_node
 {
 	inline bool
-	operator()(const search_node& first, const search_node& second)
+	operator()(const search_node& first, const search_node& second) const noexcept
 	{
 		return first > second;
 	}
@@ -240,9 +240,27 @@ struct cmp_greater_search_node
 struct cmp_less_search_node_f_only
 {
 	inline bool
-	operator()(const search_node& first, const search_node& second)
+	operator()(const search_node& first, const search_node& second) const noexcept
 	{
 		return first.get_f() < second.get_f();
+	}
+};
+
+struct search_node_get_f
+{
+	cost_t
+	operator()(const search_node& node) const noexcept(noexcept(node.get_f()))
+	{
+		return node.get_f();
+	}
+};
+
+struct search_node_get_g
+{
+	cost_t
+	operator()(const search_node& node) const noexcept(noexcept(node.get_g()))
+	{
+		return node.get_g();
 	}
 };
 

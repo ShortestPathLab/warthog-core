@@ -26,7 +26,7 @@
 #include <warthog/util/pqueue.h>
 #include <warthog/queue/pairing_queue.h>
 #include <warthog/queue/avx_queue.h>
-#include <warthog/util/focal_heap.h>
+#include <warthog/queue/focal_queue.h>
 #include <warthog/util/string.h>
 #include <warthog/util/timer.h>
 #ifdef WARTHOG_POSTHOC
@@ -430,7 +430,7 @@ run_astar(
 }
 
 int
-run_astar_q(
+run_astar_ph(
     warthog::scenario::scenario_manager& scenmgr, std::string mapname,
     std::string alg_name)
 {
@@ -450,7 +450,7 @@ run_astar_q(
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::quick_bqueue open;
+	warthog::queue::pairing_queue open;
 
 	warthog::search::unidirectional_search astar(
 	    &heuristic, &expander, &open,
@@ -482,7 +482,7 @@ run_astar_8(
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::avx_queue open;
+	warthog::queue::avx_queue open;
 
 	warthog::search::unidirectional_search astar(
 	    &heuristic, &expander, &open,
@@ -591,7 +591,7 @@ run_focal_search(
 	}
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(scen.grid.width(), scen.grid.height());
-	warthog::util::focal_heap open(h_weight);
+	warthog::queue::focal_queue open(h_weight);
 	h_weight_p = 1; // set for check_optimality to check is within h_weight range
 
 	struct search_traits
@@ -659,7 +659,7 @@ run_dijkstra(
 }
 
 int
-run_dijkstra_q(
+run_dijkstra_ph(
     warthog::scenario::scenario_manager& scenmgr, std::string mapname,
     std::string alg_name)
 {
@@ -678,7 +678,7 @@ run_dijkstra_q(
 	}
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::zero_heuristic heuristic;
-	warthog::util::quick_bqueue open;
+	warthog::queue::pairing_queue open;
 
 	struct dijkstra_traits
 	{
@@ -721,7 +721,7 @@ run_dijkstra_8(
 	}
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::zero_heuristic heuristic;
-	warthog::util::avx_queue open;
+	warthog::queue::avx_queue open;
 
 	struct dijkstra_traits
 	{
@@ -903,11 +903,11 @@ main(int argc, char** argv)
 	}
 
 	if(alg == "dijkstra") { return run_dijkstra(scenmgr, mapfile, alg); }
-	else if(alg == "dijkstra-q") { return run_dijkstra_q(scenmgr, mapfile, alg); }
+	else if(alg == "dijkstra-ph") { return run_dijkstra_ph(scenmgr, mapfile, alg); }
 	else if(alg == "dijkstra-8") { return run_dijkstra_8(scenmgr, mapfile, alg); }
 	else if(alg == "astar") { return run_astar(scenmgr, mapfile, alg); }
 	else if(alg == "w-astar") { return run_wastar(scenmgr, mapfile, alg); }
-	else if(alg == "astar-q") { return run_astar_q(scenmgr, mapfile, alg); }
+	else if(alg == "astar-ph") { return run_astar_ph(scenmgr, mapfile, alg); }
 	else if(alg == "astar-8") { return run_astar_8(scenmgr, mapfile, alg); }
 	else if(alg == "astar4c") { return run_astar4c(scenmgr, mapfile, alg); }
 	else if(alg == "focal-search") { return run_focal_search(scenmgr, mapfile, alg); }

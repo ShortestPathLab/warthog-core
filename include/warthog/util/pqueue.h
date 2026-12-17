@@ -16,8 +16,9 @@
 namespace warthog::util
 {
 
+// Kept for backward compability reasons
 template<class Comparator = std::less<search::search_node>>
-using pqueue = binary_queue<Comparator>;
+using pqueue = queue::binary_queue<Comparator>;
 
 using pqueue_min = pqueue<std::less<search::search_node>>;
 using pqueue_max = pqueue<std::greater<search::search_node>>;

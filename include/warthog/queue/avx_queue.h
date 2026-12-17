@@ -1,5 +1,5 @@
-#ifndef WARTHOG_UTIL_AVX_QUEUE_H
-#define WARTHOG_UTIL_AVX_QUEUE_H
+#ifndef WARTHOG_QUEUE_AVX_QUEUE_H
+#define WARTHOG_QUEUE_AVX_QUEUE_H
 
 /// @file pqueue.h
 ///
@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace warthog::util
+namespace warthog::queue
 {
 
 struct avx_bucket_value
@@ -95,16 +95,15 @@ public:
 		heap_ops_  = 0;
 	}
 
-	// reprioritise the specified element (up or down)
 	void
-	decrease_key(search::search_node* val)
+	increase_priority(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);
 		heapify_up(val->get_priority(), static_cast<float>(val->get_f()));
 	}
 
 	void
-	increase_key(search::search_node* val)
+	decrease_priority(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);
 		heapify_down(val->get_priority(), static_cast<float>(val->get_f()));

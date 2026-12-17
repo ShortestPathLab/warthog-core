@@ -16,29 +16,21 @@
 #include <memory>
 #include <utility>
 
-namespace warthog::util
+namespace warthog::queue
 {
 
-struct min_q
-{
-	static const bool is_min_ = true;
-};
-
-struct max_q
-{
-	static const bool is_min_ = false;
-};
-
-template<class Comparator = std::less<search::search_node>>
+/// @brief General purpose priority queue using binary heap array.
+/// @tparam Compare priority operator, if first operand has higher priority than second
+template<class Compare = std::less<void>>
 class binary_queue
 {
 public:
-	binary_queue(Comparator cmp, unsigned int size = 1024) : cmp_{std::move(cmp)}
+	binary_queue(Compare cmp, unsigned int size = 1024) : cmp_{std::move(cmp)}
 	{
 		resize(size);
 	}
 
-	binary_queue(unsigned int size = 1024) : binary_queue(Comparator{}, size)
+	binary_queue(unsigned int size = 1024) : binary_queue(Compare{}, size)
 	{ }
 
 	// removes all elements from the pqueue
@@ -50,14 +42,14 @@ public:
 	}
 
 	void
-	decrease_key(search::search_node* val)
+	increase_priority(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);
 		heapify_up(val->get_priority());
 	}
 
 	void
-	increase_key(search::search_node* val)
+	decrease_priority(search::search_node* val)
 	{
 		assert(val->get_priority() < queuesize_);
 		heapify_down(val->get_priority());
@@ -146,7 +138,7 @@ private:
 	uint32_t maxsize_ = 0;
 	uint32_t queuesize_ = 0;
 	uint32_t heap_ops_ = 0;
-	Comparator cmp_ = {};
+	[[no_unique_address]] Compare cmp_;
 
 	// reorders the subpqueue containing elts_[index]
 	void

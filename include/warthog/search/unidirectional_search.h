@@ -279,7 +279,7 @@ private:
 
 						if(open_->contains(n))
 						{
-							open_->decrease_key(n);
+							open_->increase_priority(n);
 							WARTHOG_GINFO_FMT_IF(
 							    pi->verbose_, "Updating: {}", *n);
 							update_ub(current, sol, pi);
