@@ -28,6 +28,7 @@ struct avx_bucket_value
 
 	std::pair<float, int> argmax() const noexcept
 	{
+#if WARTHOG_INTRIN_HAS(AVX)
 		__m256 reduct = _mm256_load_ps(+d);
 		auto half = _mm256_movehdup_ps(reduct);
 		auto max4 = _mm256_max_ps(reduct,half);
@@ -43,10 +44,15 @@ struct avx_bucket_value
 		[[assume(pos != 0)]];
 		pos = std::countr_zero(static_cast<uint32_t>(pos));
 		return {maxv, pos};
+#else
+		auto maxl = std::max_element(+d, +d + 8);
+		return {*maxl, static_cast<int>(maxl - d)};
+#endif
 	}
 
 	std::pair<float, int> argmin() const noexcept
 	{
+#if WARTHOG_INTRIN_HAS(AVX)
 		__m256 reduct = _mm256_load_ps(+d);
 		auto half = _mm256_movehdup_ps(reduct);
 		auto max4 = _mm256_min_ps(reduct,half);
@@ -62,6 +68,10 @@ struct avx_bucket_value
 		[[assume(pos != 0)]];
 		pos = std::countr_zero(static_cast<uint32_t>(pos));
 		return {maxv, pos};
+#else
+		auto maxl = std::min_element(+d, +d + 8);
+		return {*maxl, static_cast<int>(maxl - d)};
+#endif
 	}
 };
 

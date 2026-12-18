@@ -40,7 +40,7 @@ struct focal_negate_cost : CostFunctor
 	}
 };
 
-template <typename OpenCost = search::search_node_get_f, typename FocalCost = focal_negate_cost<search::search_node_get_g>>
+template <typename FocalCost = focal_negate_cost<search::search_node_get_g>, typename OpenCost = search::search_node_get_f>
 class focal_queue
 {
 public:
@@ -95,14 +95,11 @@ public:
 		pairing_heap_id i = static_cast<pairing_heap_id>(val->get_priority());
 		tree_node& n = elems_[(uint32_t)i];
 		node_set_value_(*val, n);
-		if (n.node.value<1>() == 0) {
-			// open list
-			open_root_ = pairing_heap_increase_priority(open_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
-		} else {
-			// focal list
-			wopen_root_ = pairing_heap_increase_priority(wopen_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
-			pairing_heap_id nr = pairing_heap_remove(focal_root_, i, &n.focal_list, elems_ | std::views::transform(get_focal_list));
-			focal_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].focal_list, i, &n.focal_list, elems_ | std::views::transform(get_focal_list)).first;
+		bool in_focal = n.node.value<1>() != 0;
+		auto* open_root = in_focal ? &wopen_root_ : &open_root_;
+		*open_root = pairing_heap_increase_priority(*open_root, i, &get_open_list(n), elems_ | std::views::transform(get_open_list));
+		if (in_focal) {
+			focal_root_ = pairing_heap_reinsert(focal_root_, i, &get_focal_list(n), elems_ | std::views::transform(get_focal_list));
 		}
 	}
 
@@ -113,16 +110,12 @@ public:
 		pairing_heap_id i = static_cast<pairing_heap_id>(val->get_priority());
 		tree_node& n = elems_[(uint32_t)i];
 		node_set_value_(*val, n);
-		if (n.node.value<1>() == 0) {
-			// open list
-			pairing_heap_id nr = pairing_heap_remove(open_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
-			open_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].open_list, i, &n.open_list, elems_ | std::views::transform(get_open_list)).first;
-		} else {
+		bool in_focal = n.node.value<1>() != 0;
+		auto* open_root = in_focal ? &wopen_root_ : &open_root_;
+		*open_root = pairing_heap_reinsert(*open_root, i, &get_open_list(n), elems_ | std::views::transform(get_open_list));
+		if (in_focal) {
 			// focal list
-			pairing_heap_id nr = pairing_heap_remove(wopen_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
-			wopen_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].open_list, i, &n.open_list, elems_ | std::views::transform(get_open_list)).first;
-			nr = pairing_heap_remove(focal_root_, i, &n.focal_list, elems_ | std::views::transform(get_focal_list));
-			focal_root_ = pairing_heap_merge(nr, &elems_[(uint32_t)nr].focal_list, i, &n.focal_list, elems_ | std::views::transform(get_focal_list)).first;
+			focal_root_ = pairing_heap_reinsert(focal_root_, i, &get_focal_list(n), elems_ | std::views::transform(get_focal_list));
 		}
 	}
 
@@ -135,12 +128,6 @@ public:
 		node_set_value_(*val, *n);
 		n->node.set(val);
 
-		if (focal_root_.is_none())
-		{
-			// empty focal, push to focal
-			min_f_ = n->open_list.get_value();
-		}
-
 		if (n->open_list.get_value() <= focal_w_ * min_f_)
 		{
 			// inside FOCAL
@@ -148,7 +135,6 @@ public:
 		} else {
 			push_open_(i, n);
 		}
-		assert(!focal_root_.is_none());
 		size_ += 1;
 	}
 
@@ -216,17 +202,8 @@ protected:
 		n->node.value<1>(1); // set in focal bool
 		assert(focal_root_.is_none() == wopen_root_.is_none());
 		// focal_root_ and wopen_root_ are either both empty or both not empty
-		if (!focal_root_.is_none()) {
-			n->focal_list.set_child(pairing_heap_id::none());
-			n->open_list.set_child(pairing_heap_id::none());
-			focal_root_ = pairing_heap_merge(focal_root_, i, elems_ | std::views::transform(get_focal_list)).first;
-			wopen_root_ = pairing_heap_merge(wopen_root_, i, elems_ | std::views::transform(get_open_list)).first;
-		} else {
-			n->focal_list.clear();
-			n->open_list.clear();
-			focal_root_ = i;
-			wopen_root_ = i;
-		}
+		focal_root_ = pairing_heap_push(focal_root_, &get_focal_list(elems_[(uint32_t)focal_root_]), i, &get_focal_list(*n), elems_ | std::views::transform(get_focal_list));
+		wopen_root_ = pairing_heap_push(wopen_root_, &get_open_list(elems_[(uint32_t)wopen_root_]), i, &get_open_list(*n), elems_ | std::views::transform(get_open_list));
 	}
 	pairing_heap_id pop_focal_()
 	{
@@ -235,26 +212,15 @@ protected:
 		tree_node& n = elems_[(uint32_t)i];
 		assert(n.node.value<1>() == 1);
 		// n->node.value<1>(0); // set in focal bool
-		if (!n.focal_list.get_child().is_none()) {
-			focal_root_ = pairing_heap_merge_siblings(n.focal_list.get_child(), elems_ | std::views::transform(get_focal_list)).first;
-			wopen_root_ = pairing_heap_remove(wopen_root_, i, &n.open_list, elems_ | std::views::transform(get_open_list));
-		} else {
-			focal_root_ = pairing_heap_id::none();
-			wopen_root_ = pairing_heap_id::none();
-		}
+		focal_root_ = pairing_heap_pop(i, &get_focal_list(n), elems_ | std::views::transform(get_focal_list));
+		wopen_root_ = pairing_heap_erase(wopen_root_, i, &get_open_list(n), elems_ | std::views::transform(get_open_list));
 		return i;
 	}
 
 	void push_open_(pairing_heap_id i, tree_node* n)
 	{
 		assert(n->node.value<1>() == 0);
-		if (!open_root_.is_none()) {
-			n->open_list.set_child(pairing_heap_id::none());
-			open_root_ = pairing_heap_merge(open_root_, i, elems_ | std::views::transform(get_open_list)).first;
-		} else {
-			n->open_list.clear();
-			open_root_ = i;
-		}
+		open_root_ = pairing_heap_push(open_root_, &get_open_list(elems_[(uint32_t)open_root_]), i, &get_open_list(*n), elems_ | std::views::transform(get_open_list));
 	}
 	pairing_heap_id pop_open_()
 	{
@@ -263,16 +229,13 @@ protected:
 		tree_node& n = elems_[(uint32_t)i];
 		assert(n.node.value<1>() == 0);
 		// n->node.value<1>(0); // set in focal bool
-		if (!n.open_list.get_child().is_none()) {
-			open_root_ = pairing_heap_merge_siblings(n.open_list.get_child(), elems_ | std::views::transform(get_open_list)).first;
-		} else {
-			open_root_ = pairing_heap_id::none();
-		}
+		open_root_ = pairing_heap_pop(open_root_, &get_open_list(elems_[(uint32_t)open_root_]), elems_ | std::views::transform(get_open_list));
 		return i;
 	}
 
 	bool update_focal_()
 	{
+		// update the min_f_ value if needed
 		if (focal_root_.is_none()) {
 			// force update
 			if (open_root_.is_none()) {
@@ -284,7 +247,9 @@ protected:
 		} else {
 			// update min_f
 			assert(!wopen_root_.is_none());
-			min_f_ = elems_[(uint32_t)wopen_root_].open_list.get_value();
+			auto cur_f = elems_[(uint32_t)wopen_root_].open_list.get_value();
+			if (cur_f > min_f_)
+				min_f_ = cur_f; // only make min_f_ bigger not smaller
 		}
 		double range = focal_w_ * min_f_;
 		for (pairing_heap_id open_i = open_root_; !open_i.is_none(); open_i = open_root_) {

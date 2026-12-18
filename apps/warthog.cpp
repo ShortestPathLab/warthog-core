@@ -285,6 +285,8 @@ run_experiments(
 	WARTHOG_GINFO_FMT("start search with algorithm {}", alg_name);
 	warthog::search::search_parameters par;
 	warthog::search::solution sol;
+	if (h_weight_p)
+		par.set_w_admissibility(h_weight);
 	auto* expander = algo.get_expander();
 	if(expander == nullptr) return (int)std::errc::invalid_argument;
 
@@ -589,6 +591,7 @@ run_focal_search(
 		WARTHOG_GCRIT("failed to setup scenario");
 		return (int)std::errc::io_error;
 	}
+	
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(scen.grid.width(), scen.grid.height());
 	warthog::queue::focal_queue open(h_weight);
@@ -597,21 +600,24 @@ run_focal_search(
 	struct search_traits
 	{
 		using observer = listener_type;
-		// static consteval auto
-		// rp()
-		// {
-		// 	return warthog::search::reopen_policy::yes;
-		// }
+		static constexpr auto ac()
+		{
+			return warthog::search::admissibility_criteria::w_admissible;
+		}
+		static constexpr auto rp()
+		{
+			return warthog::search::reopen_policy::yes;
+		}
 	};
 	warthog::search::unidirectional_search<
 	    decltype(heuristic), decltype(expander), decltype(open),
 	    search_traits>
-	    dijkstra(
+	    search(
 	        &heuristic, &expander, &open,
 	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
 
 	int ret = run_experiments(
-	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
+	    search, alg_name, scen, verbose, checkopt, std::cout);
 	return ret;
 }
 

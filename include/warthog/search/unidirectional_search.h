@@ -164,7 +164,7 @@ private:
 
 		n->init(
 		    pi->instance_id_, parent_id, gval,
-		    gval + (hv.lb_ * par->get_w_admissibility()),
+		    gval + hv.lb_,
 		    (gval * hv.feasible_) + hv.ub_);
 
 		// update the incumbent solution
