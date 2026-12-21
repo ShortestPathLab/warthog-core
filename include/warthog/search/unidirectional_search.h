@@ -163,8 +163,7 @@ private:
 		    || ((warthog::COST_MAX - hv.ub_) > gval));
 
 		n->init(
-		    pi->instance_id_, parent_id, gval,
-		    gval + (hv.lb_ * par->get_w_admissibility()),
+		    pi->instance_id_, parent_id, gval, gval + hv.lb_,
 		    (gval * hv.feasible_) + hv.ub_);
 
 		// update the incumbent solution
@@ -279,7 +278,7 @@ private:
 
 						if(open_->contains(n))
 						{
-							open_->decrease_key(n);
+							open_->increase_priority(n);
 							WARTHOG_GINFO_FMT_IF(
 							    pi->verbose_, "Updating: {}", *n);
 							update_ub(current, sol, pi);
