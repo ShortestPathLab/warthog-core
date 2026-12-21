@@ -14,7 +14,11 @@
 #include <warthog/domain/labelled_gridmap.h>
 #include <warthog/heuristic/manhattan_heuristic.h>
 #include <warthog/heuristic/octile_heuristic.h>
+#include <warthog/heuristic/weighted_heuristic.h>
 #include <warthog/heuristic/zero_heuristic.h>
+#include <warthog/queue/avx_queue.h>
+#include <warthog/queue/binary_queue.h>
+#include <warthog/queue/focal_queue.h>
 #include <warthog/scenario/grid_patch_set.h>
 #include <warthog/scenario/scenario_manager.h>
 #include <warthog/scenario/scenario_runner.h>
@@ -22,7 +26,6 @@
 #include <warthog/search/search.h>
 #include <warthog/search/unidirectional_search.h>
 #include <warthog/search/vl_gridmap_expansion_policy.h>
-#include <warthog/util/pqueue.h>
 #include <warthog/util/string.h>
 #include <warthog/util/timer.h>
 #ifdef WARTHOG_POSTHOC
@@ -55,6 +58,9 @@ int snapshot_id = -1;
 // run only this inst, or -1 for all
 int filter_id = -1;
 std::string dump_map;
+// heuristic weight, for W-A*
+int w_weight_p  = 0;
+double w_weight = 1.0;
 #ifdef WARTHOG_POSTHOC
 // write trace to file, empty string to disable
 std::string trace_file;
@@ -85,6 +91,8 @@ help(std::ostream& out)
 	       "\t\tuse cost type for solution from scenario or error if not "
 	       "exists\n"
 	    << "\t\tpass '-' to discard all provided solution costs)\n"
+	    << "\t--w-weight [weight] the p-approximation value used by w_astar "
+	       "and focal_search\n"
 	    << "\t--checkopt (optional; compare solution costs against "
 	       "values in the scen file)\n"
 	    << "\t--verbose (optional; prints debugging info when compiled "
@@ -103,7 +111,8 @@ help(std::ostream& out)
 	    << "Invoking the program this way solves all instances in [scen "
 	       "file] with algorithm [alg]\n"
 	    << "Currently recognised values for [alg]:\n"
-	    << "\tastar, astar_wgm, astar4c, dijkstra\n";
+	    << "\tastar, astar_avx, astar_wgm, astar4c, dijkstra, dijkstra_avx, "
+	       "focal_search, w_astar\n";
 }
 
 bool
@@ -118,9 +127,23 @@ check_optimality(
 	}
 	constexpr int32_t precision = 2;
 	double epsilon              = std::pow(10.0, -precision) * 0.5;
-	double delta = std::fabs(sol.sum_of_edge_costs_ - *exp->distance());
+	double delta                = sol.sum_of_edge_costs_ - *exp->distance();
 
-	if(delta > epsilon)
+	bool lower_range = false, upper_range = false;
+	if(*exp->distance() == -1)
+	{
+		// check no-path
+		upper_range = delta != 0;
+	}
+	else
+	{
+		lower_range = delta < -epsilon;
+		upper_range = w_weight_p
+		    ? (delta > (w_weight - 1.0) * *exp->distance() + epsilon)
+		    : delta > epsilon;
+	}
+
+	if(lower_range || upper_range)
 	{
 		std::cerr << "optimality check failed!" << std::endl;
 		std::cerr << std::endl;
@@ -269,6 +292,7 @@ run_experiments(
 	WARTHOG_GINFO_FMT("start search with algorithm {}", alg_name);
 	warthog::search::search_parameters par;
 	warthog::search::solution sol;
+	if(w_weight_p) par.set_w_admissibility(w_weight);
 	auto* expander = algo.get_expander();
 	if(expander == nullptr) return (int)std::errc::invalid_argument;
 
@@ -402,7 +426,39 @@ run_astar(
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
+
+	warthog::search::unidirectional_search astar(
+	    &heuristic, &expander, &open,
+	    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret
+	    = run_experiments(astar, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
+run_astar_avx(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::octile_heuristic heuristic(
+	    scen.grid.width(), scen.grid.height());
+	warthog::queue::avx_queue open;
 
 	warthog::search::unidirectional_search astar(
 	    &heuristic, &expander, &open,
@@ -434,7 +490,7 @@ run_astar4c(
 	warthog::search::gridmap_expansion_policy expander(&scen.grid, true);
 	warthog::heuristic::manhattan_heuristic heuristic(
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
 
 	warthog::search::unidirectional_search astar(
 	    &heuristic, &expander, &open,
@@ -442,6 +498,52 @@ run_astar4c(
 
 	int ret
 	    = run_experiments(astar, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
+run_wastar(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::weighted_heuristic<
+	    warthog::heuristic::octile_heuristic>
+	    heuristic(w_weight, scen.grid.width(), scen.grid.height());
+	warthog::queue::binary_queue open;
+	w_weight_p
+	    = 1; // set for check_optimality to check is within w_weight range
+
+	struct search_traits
+	{
+		using observer = listener_type;
+		// static consteval auto
+		// rp()
+		// {
+		// 	return warthog::search::reopen_policy::yes;
+		// }
+	};
+	warthog::search::unidirectional_search<
+	    decltype(heuristic), decltype(expander), decltype(open), search_traits>
+	    dijkstra(
+	        &heuristic, &expander, &open,
+	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret = run_experiments(
+	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
 	return ret;
 }
 
@@ -465,7 +567,7 @@ run_dijkstra(
 	}
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::zero_heuristic heuristic;
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
 
 	struct dijkstra_traits
 	{
@@ -485,6 +587,100 @@ run_dijkstra(
 
 	int ret = run_experiments(
 	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
+run_dijkstra_avx(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::zero_heuristic heuristic;
+	warthog::queue::avx_queue open;
+
+	struct dijkstra_traits
+	{
+		using observer = listener_type;
+		static consteval auto
+		ac()
+		{
+			return warthog::search::admissibility_criteria::optimal;
+		}
+	};
+	warthog::search::unidirectional_search<
+	    decltype(heuristic), decltype(expander), decltype(open),
+	    dijkstra_traits>
+	    dijkstra(
+	        &heuristic, &expander, &open,
+	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret = run_experiments(
+	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
+run_focal_search(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::octile_heuristic heuristic(
+	    scen.grid.width(), scen.grid.height());
+	warthog::queue::focal_queue open(w_weight);
+	w_weight_p
+	    = 1; // set for check_optimality to check is within w_weight range
+
+	struct search_traits
+	{
+		using observer = listener_type;
+		static constexpr auto
+		ac()
+		{
+			return warthog::search::admissibility_criteria::w_admissible;
+		}
+		static constexpr auto
+		rp()
+		{
+			return warthog::search::reopen_policy::yes;
+		}
+	};
+	warthog::search::unidirectional_search<
+	    decltype(heuristic), decltype(expander), decltype(open), search_traits>
+	    search(
+	        &heuristic, &expander, &open,
+	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret = run_experiments(
+	    search, alg_name, scen, verbose, checkopt, std::cout);
 	return ret;
 }
 
@@ -510,8 +706,10 @@ run_wgm_astar(
 	warthog::util::cost_table costs(costfile.c_str());
 	warthog::domain::vl_gridmap map(mapname.c_str());
 	warthog::search::vl_gridmap_expansion_policy expander(&map, costs);
-	warthog::heuristic::octile_heuristic heuristic(map.width(), map.height());
-	warthog::util::pqueue_min open;
+	warthog::heuristic::weighted_heuristic<
+	    warthog::heuristic::octile_heuristic>
+	    heuristic(1.0, map.width(), map.height());
+	warthog::queue::binary_queue open;
 
 	double lowest_cost = costs.lowest_cost(map);
 	if(std::isnan(lowest_cost))
@@ -540,6 +738,7 @@ main(int argc, char** argv)
 	       {"scen", required_argument, 0, 0},
 	       {"map", required_argument, 0, 0},
 	       {"grid-weight", required_argument, 0, 0},
+	       {"w-weight", required_argument, &w_weight_p, 1},
 	       // {"gen", required_argument, 0, 3},
 	       {"help", no_argument, &print_help, 1},
 	       {"checkopt", no_argument, &checkopt, 1},
@@ -576,7 +775,9 @@ main(int argc, char** argv)
 		       cfg.get_param_value("snapshot"), snapshot_id)
 		   != std::errc{})
 		{
-			WARTHOG_GERROR_FMT("invalid --snapshot argument {}", snapshot_id);
+			WARTHOG_GERROR_FMT(
+			    "invalid --snapshot argument {}",
+			    cfg.get_param_value("snapshot"));
 			return (int)std::errc::invalid_argument;
 		}
 	}
@@ -585,13 +786,29 @@ main(int argc, char** argv)
 		if(warthog::util::parse_token(cfg.get_param_value("filter"), filter_id)
 		   != std::errc{})
 		{
-			WARTHOG_GERROR_FMT("invalid --filter argument {}", filter_id);
+			WARTHOG_GERROR_FMT(
+			    "invalid --filter argument {}", cfg.get_param_value("filter"));
 			return (int)std::errc::invalid_argument;
 		}
 	}
 #ifdef WARTHOG_POSTHOC
 	trace_file = cfg.get_param_value("trace");
 #endif
+
+	if(w_weight_p != 0)
+	{
+		w_weight_p = 0; // reset for check opt
+		if(warthog::util::parse_token(
+		       cfg.get_param_value("w-weight"), w_weight)
+		       != std::errc{}
+		   || w_weight < 1.0)
+		{
+			WARTHOG_GERROR_FMT(
+			    "invalid --f-weight argument {}",
+			    cfg.get_param_value("w-weight"));
+			return (int)std::errc::invalid_argument;
+		}
+	}
 
 	// running experiments
 	if(alg == "" || sfile == "")
@@ -633,8 +850,21 @@ main(int argc, char** argv)
 	}
 
 	if(alg == "dijkstra") { return run_dijkstra(scenmgr, mapfile, alg); }
+	else if(alg == "dijkstra_avx")
+	{
+		return run_dijkstra_avx(scenmgr, mapfile, alg);
+	}
 	else if(alg == "astar") { return run_astar(scenmgr, mapfile, alg); }
+	else if(alg == "astar_avx")
+	{
+		return run_astar_avx(scenmgr, mapfile, alg);
+	}
+	else if(alg == "w_astar") { return run_wastar(scenmgr, mapfile, alg); }
 	else if(alg == "astar4c") { return run_astar4c(scenmgr, mapfile, alg); }
+	else if(alg == "focal_search")
+	{
+		return run_focal_search(scenmgr, mapfile, alg);
+	}
 	else if(alg == "astar_wgm")
 	{
 		return run_wgm_astar(scenmgr, mapfile, alg, weightsfile);

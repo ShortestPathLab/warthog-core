@@ -17,6 +17,7 @@ warthog/geometry/geom.h
 warthog/heuristic/heuristic_value.h
 warthog/heuristic/manhattan_heuristic.h
 warthog/heuristic/octile_heuristic.h
+warthog/heuristic/weighted_heuristic.h
 warthog/heuristic/zero_heuristic.h
 
 warthog/io/bittable_serialize.h
@@ -33,6 +34,12 @@ warthog/memory/arraylist.h
 warthog/memory/bittable.h
 warthog/memory/cpool.h
 warthog/memory/node_pool.h
+
+warthog/queue/avx_queue.h
+warthog/queue/binary_queue.h
+warthog/queue/focal_queue.h
+warthog/queue/pairing_heap.h
+warthog/queue/pairing_queue.h
 
 warthog/scenario/experiment.h
 warthog/scenario/grid_patch_set.h
