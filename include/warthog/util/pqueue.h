@@ -12,7 +12,6 @@
 
 #include <warthog/queue/binary_queue.h>
 
-
 namespace warthog::util
 {
 

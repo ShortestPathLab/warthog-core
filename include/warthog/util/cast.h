@@ -162,11 +162,11 @@ struct pointer_tagging_lsb
 	value_type data;
 
 	pointer_tagging_lsb() noexcept = default;
-	constexpr pointer_tagging_lsb(void* p) noexcept :
-		data{std::bit_cast<value_type>(p)}
+	constexpr pointer_tagging_lsb(void* p) noexcept
+	    : data{std::bit_cast<value_type>(p)}
 	{ }
-	constexpr pointer_tagging_lsb(void* p, value_type v) noexcept :
-		data{std::bit_cast<value_type>(p) | v }
+	constexpr pointer_tagging_lsb(void* p, value_type v) noexcept
+	    : data{std::bit_cast<value_type>(p) | v}
 	{ }
 
 	constexpr void
@@ -175,66 +175,66 @@ struct pointer_tagging_lsb
 		data = std::bit_cast<value_type>(p) | v;
 	}
 
-	template <size_t ISize>
+	template<size_t ISize>
 	constexpr void*
 	ptr() const noexcept
 	{
 		static_assert(ISize < 63, "ISize must fit bits of void");
 		return std::bit_cast<void*>(
-			data & (~static_cast<value_type>(0) << ISize)
-		);
+		    data & (~static_cast<value_type>(0) << ISize));
 	}
-	template <typename T>
+	template<typename T>
 	constexpr T*
 	ptr() const noexcept
 	{
-		return static_cast<T*>(ptr<std::bit_ceil(alignof(T))-1>());
+		return static_cast<T*>(ptr<std::bit_ceil(alignof(T)) - 1>());
 	}
 
-	template <size_t ISize>
+	template<size_t ISize>
 	constexpr void
 	ptr(void* p) noexcept
 	{
 		static_assert(ISize < 63, "ISize must fit bits of void");
 		set(p, value<ISize>());
 	}
-	template <typename T>
+	template<typename T>
 	constexpr void
 	ptr(T* p) noexcept
 	{
-		ptr<std::bit_ceil(alignof(T))-1>(p);
+		ptr<std::bit_ceil(alignof(T)) - 1>(p);
 	}
 
-	template <size_t ISize>
+	template<size_t ISize>
 	constexpr value_type
 	value() const noexcept
 	{
 		static_assert(ISize < 63, "ISize must fit bits of void");
 		return data & ~(~static_cast<value_type>(0) << ISize);
 	}
-	template <typename T>
+	template<typename T>
 	constexpr value_type
 	value() const noexcept
 	{
-		return value<std::bit_ceil(alignof(T))-1>();
+		return value<std::bit_ceil(alignof(T)) - 1>();
 	}
-	
-	template <size_t ISize>
+
+	template<size_t ISize>
 	constexpr void
 	value(value_type v) noexcept
 	{
 		static_assert(ISize < 63, "ISize must fit bits of void");
 		set(ptr<ISize>(), v);
 	}
-	template <typename T>
+	template<typename T>
 	constexpr void
 	value(value_type v) noexcept
 	{
-		value<std::bit_ceil(alignof(T))-1>(v);
+		value<std::bit_ceil(alignof(T)) - 1>(v);
 	}
 
-	template <typename T = void>
-	T* notag() const noexcept
+	template<typename T = void>
+	T*
+	notag() const noexcept
 	{
 		return std::bit_cast<T*>(data);
 	}

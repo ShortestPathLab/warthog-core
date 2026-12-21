@@ -11,21 +11,23 @@
 #include <warthog/constants.h>
 
 #include "heuristic_value.h"
-#include <warthog/util/helpers.h>
 #include <type_traits>
 #include <utility>
+#include <warthog/util/helpers.h>
 
 namespace warthog::heuristic
 {
 
-template <typename H>
+template<typename H>
 class weighted_heuristic : H
 {
 public:
-	weighted_heuristic() requires(std::is_default_constructible_v<H>) = default;
-	template <typename... Args>
-	constexpr weighted_heuristic(double weight, Args&&... args) : H(std::forward<Args>(args)...)
-		,hscale_(weight)
+	weighted_heuristic()
+	    requires(std::is_default_constructible_v<H>)
+	= default;
+	template<typename... Args>
+	constexpr weighted_heuristic(double weight, Args&&... args)
+	    : H(std::forward<Args>(args)...), hscale_(weight)
 	{ }
 
 	void

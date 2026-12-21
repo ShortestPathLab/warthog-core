@@ -20,7 +20,8 @@ namespace warthog::queue
 {
 
 /// @brief General purpose priority queue using binary heap array.
-/// @tparam Compare priority operator, if first operand has higher priority than second
+/// @tparam Compare priority operator, if first operand has higher priority
+/// than second
 template<class Compare = std::less<void>>
 class binary_queue
 {
@@ -30,8 +31,7 @@ public:
 		resize(size);
 	}
 
-	binary_queue(unsigned int size = 1024) : binary_queue(Compare{}, size)
-	{ }
+	binary_queue(unsigned int size = 1024) : binary_queue(Compare{}, size) { }
 
 	// removes all elements from the pqueue
 	void
@@ -137,9 +137,9 @@ public:
 
 private:
 	std::unique_ptr<search::search_node*[]> elts_;
-	uint32_t maxsize_ = 0;
+	uint32_t maxsize_   = 0;
 	uint32_t queuesize_ = 0;
-	uint32_t heap_ops_ = 0;
+	uint32_t heap_ops_  = 0;
 	[[no_unique_address]] Compare cmp_;
 
 	// reorders the subpqueue containing elts_[index]
@@ -173,8 +173,7 @@ private:
 			unsigned int child1 = (index << 1) + 1;
 			unsigned int child2 = (index << 1) + 2;
 			unsigned int which  = child1;
-			if((child2 < queuesize_)
-			   && cmp_(*elts_[child2], *elts_[child1]))
+			if((child2 < queuesize_) && cmp_(*elts_[child2], *elts_[child1]))
 			//*elts_[child2] < *elts_[child1])
 			{
 				which = child2;

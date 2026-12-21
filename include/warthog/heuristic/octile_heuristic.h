@@ -30,10 +30,7 @@ public:
 	{
 		int32_t dx = std::abs(x - x2);
 		int32_t dy = std::abs(y - y2);
-		if(dx < dy)
-		{
-			return (dx * warthog::DBL_ROOT_TWO + (dy - dx));
-		}
+		if(dx < dy) { return (dx * warthog::DBL_ROOT_TWO + (dy - dx)); }
 		return (dy * warthog::DBL_ROOT_TWO + (dx - dy));
 	}
 

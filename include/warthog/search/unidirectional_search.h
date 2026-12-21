@@ -163,8 +163,7 @@ private:
 		    || ((warthog::COST_MAX - hv.ub_) > gval));
 
 		n->init(
-		    pi->instance_id_, parent_id, gval,
-		    gval + hv.lb_,
+		    pi->instance_id_, parent_id, gval, gval + hv.lb_,
 		    (gval * hv.feasible_) + hv.ub_);
 
 		// update the incumbent solution
