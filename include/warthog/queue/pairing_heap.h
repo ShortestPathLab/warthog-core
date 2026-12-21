@@ -43,6 +43,7 @@ namespace warthog::queue
 
 struct pairing_heap_connection;
 
+/// @brief the id used to store connections inside a pairing heap
 struct pairing_heap_id : warthog::identity_base<pairing_heap_connection, uint32_t>
 {
 	using identity_base::identity_base;
@@ -56,6 +57,7 @@ struct pairing_heap_id : warthog::identity_base<pairing_heap_connection, uint32_
 		return static_cast<int32_t>(this->id) < 0;
 	}
 };
+/// @brief the node connections, does not store the value
 struct alignas(uint64_t) pairing_heap_connection
 {
 	pairing_heap_id child, parent, next, prev;
@@ -75,6 +77,8 @@ struct alignas(uint64_t) pairing_heap_connection
 	}
 };
 
+/// @brief stores VT value and uses default < or > operator for VT, along with pairing_heap_connection.
+/// @tparam VT the value type to store, pointer specialised to dereference for comparing operator.
 template <typename VT>
 struct pairing_heap_value : pairing_heap_connection
 {
@@ -92,6 +96,8 @@ struct pairing_heap_value : pairing_heap_connection
 		return value > o.value;
 	}
 };
+/// @brief specialisation for V* on pairing_heap_value, dereferences for operators.
+/// @tparam VT the value type to store.
 template <typename VT>
 struct pairing_heap_value<VT*> : pairing_heap_connection
 {
@@ -537,6 +543,6 @@ bool pairing_heap_contains(pairing_heap_id node_i, pairing_heap_id root_i, R_Nod
 	return false;
 }
 
-}
+} // namespace warthog::queue
 
 #endif // WARTHOG_QUEUE_PAIRING_HEAP_H

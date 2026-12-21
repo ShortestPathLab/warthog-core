@@ -1,13 +1,13 @@
 #ifndef WARTHOG_QUEUE_AVX_QUEUE_H
 #define WARTHOG_QUEUE_AVX_QUEUE_H
 
-/// @file pqueue.h
+/// @file avx_queue.h
 ///
-/// A min priority queue. Loosely based on an implementation from HOG
-/// by Nathan Sturtevant.
+/// A min priority queue, uses an array binary heap, except nodes are groups of 8 in each level.
+/// This grouping only supports f-value in an float[8], thus no tie-breaking is supported and is lower precision.
 ///
-/// @author dharabor
-/// @date 09/08/2012
+/// @author Ryan Hechenberger
+/// @date 2026-12-08
 
 #include <warthog/search/search_node.h>
 #include <warthog/util/intrin.h>
@@ -389,6 +389,6 @@ private:
 	}
 };
 
-}
+} // namespace warthog::queue
 
-#endif // WARTHOG_UTIL_AVX_QUEUE_H
+#endif // WARTHOG_QUEUE_AVX_QUEUE_H

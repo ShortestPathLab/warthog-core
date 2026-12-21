@@ -1,10 +1,12 @@
 #ifndef WARTHOG_QUEUE_FOCAL_QUEUE_H
 #define WARTHOG_QUEUE_FOCAL_QUEUE_H
 
-/// @file pqueue.h
+/// @file focal_queue.h
 ///
-/// A min priority queue. Loosely based on an implementation from HOG
-/// by Nathan Sturtevant.
+/// A sliding-window implementation of a heap used in FOCAL search.
+/// It stores its own nodes that tracks where and in what heaps a search_node is in.
+/// The implementation uses 3 pairing_heaps, one being the FOCAL heap, the other 2 are
+/// the OPEN heap split in 2, one containing nodes in FOCAL the other outside FOCAL.
 ///
 /// @author Ryan Hechenberger
 /// @date 2026-12-15
@@ -30,6 +32,8 @@ struct focal_tree_node
 	util::pointer_tagging_lsb node;
 };
 
+/// @brief templated functor that negates results of functor call, returns -(CostFunctor(v))
+/// @tparam CostFunctor the functor which operator()(v) is negated.
 template <typename CostFunctor>
 struct focal_negate_cost : CostFunctor
 {
@@ -40,6 +44,15 @@ struct focal_negate_cost : CostFunctor
 	}
 };
 
+/// @brief provides a sliding-window implemenation of focal heap, with flexiblity on OPEN and FOCAL cost.
+/// @tparam OpenCost the converter functor to double to store OPEN value.
+/// @tparam FocalCost the converter functor to double to store FOCAL value.
+///
+/// Uses OpenCost and FocalCost to store node in OPEN and FOCAL heaps.
+/// Both are minimum heaps, thus wrap a Cost in focal_negate_cost to inverse priority.
+/// Default is to use f for OpenCost and -g for FocalCost.
+/// Provide a w-weight to specify the inclusive range of OPEN list inside FOCAL, this should only be modified at
+/// creation or when queue is empty.
 template <typename FocalCost = focal_negate_cost<search::search_node_get_g>, typename OpenCost = search::search_node_get_f>
 class focal_queue
 {
@@ -55,8 +68,8 @@ public:
 		return n.focal_list;
 	}
 
-	focal_queue(double w_value, OpenCost open_cost = {}, FocalCost focal_cost = {}, unsigned int size = 1024)
-		: focal_w_{w_value}, open_cost_{std::move(open_cost)}, focal_cost_{std::move(focal_cost)}
+	focal_queue(double w_weight, OpenCost open_cost = {}, FocalCost focal_cost = {}, unsigned int size = 1024)
+		: focal_w_{w_weight}, open_cost_{std::move(open_cost)}, focal_cost_{std::move(focal_cost)}
 		
 	{
 		elems_.reserve(size);
@@ -65,12 +78,17 @@ public:
 		: focal_queue(1.0)
 	{ }
 
-	double get_w_value() const noexcept
+	/// @return the w-weight used for FOCAL
+	double get_w_weight() const noexcept
 	{
 		return focal_w_;
 	}
-	void set_w_value(double w) noexcept
+	/// @brief sets the w-weight used for FOCAL
+	/// @param w 
+	/// @pre size() == 0
+	void set_w_weight(double w) noexcept
 	{
+		assert(size() == 0);
 		focal_w_ = w;
 	}
 
@@ -87,7 +105,7 @@ public:
 		reuse_.clear();
 	}
 
-	// reprioritise the specified element (up or down)
+	/// @brief reprioritise the specified element up
 	void
 	increase_priority(search::search_node* val)
 	{
@@ -103,6 +121,7 @@ public:
 		}
 	}
 
+	/// @brief reprioritise the specified element down, is slower than increase_priority
 	void
 	decrease_priority(search::search_node* val)
 	{
@@ -306,6 +325,6 @@ private:
 	}
 };
 
-}
+} // namespace warthog::queue
 
 #endif // WARTHOG_QUEUE_FOCAL_QUEUE_H

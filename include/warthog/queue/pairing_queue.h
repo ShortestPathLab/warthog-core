@@ -47,7 +47,7 @@ public:
 		reuse_.clear();
 	}
 
-	// reprioritise the specified element (up or down)
+	/// @brief reprioritise the specified element up
 	void
 	increase_priority(search::search_node* val)
 	{
@@ -56,6 +56,7 @@ public:
 		root_ = pairing_heap_increase_priority(root_, i, elems_, cmp_);
 	}
 
+	/// @brief reprioritise the specified element down, is slower than increase_priority
 	void
 	decrease_priority(search::search_node* val)
 	{
@@ -174,6 +175,6 @@ private:
 	}
 };
 
-}
+} // namespace warthog::queue
 
 #endif // WARTHOG_QUEUE_PAIRING_QUEUE_H

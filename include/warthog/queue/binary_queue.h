@@ -41,6 +41,7 @@ public:
 		heap_ops_  = 0;
 	}
 
+	/// @brief reprioritise the specified element up
 	void
 	increase_priority(search::search_node* val)
 	{
@@ -48,6 +49,7 @@ public:
 		heapify_up(val->get_priority());
 	}
 
+	/// @brief reprioritise the specified element down
 	void
 	decrease_priority(search::search_node* val)
 	{
@@ -222,6 +224,6 @@ private:
 	}
 };
 
-}
+} // namespace warthog::queue
 
 #endif // WARTHOG_QUEUE_BINARY_QUEUE_H
