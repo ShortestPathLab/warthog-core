@@ -23,8 +23,7 @@
 #include <warthog/search/search.h>
 #include <warthog/search/unidirectional_search.h>
 #include <warthog/search/vl_gridmap_expansion_policy.h>
-#include <warthog/util/pqueue.h>
-#include <warthog/queue/pairing_queue.h>
+#include <warthog/queue/binary_queue.h>
 #include <warthog/queue/avx_queue.h>
 #include <warthog/queue/focal_queue.h>
 #include <warthog/util/string.h>
@@ -92,6 +91,7 @@ help(std::ostream& out)
 	       "\t\tuse cost type for solution from scenario or error if not "
 	       "exists\n"
 	    << "\t\tpass '-' to discard all provided solution costs)\n"
+		<< "\t--w-weight [weight] the p-approximation value used by w_astar and focal_search\n"
 	    << "\t--checkopt (optional; compare solution costs against "
 	       "values in the scen file)\n"
 	    << "\t--verbose (optional; prints debugging info when compiled "
@@ -110,7 +110,7 @@ help(std::ostream& out)
 	    << "Invoking the program this way solves all instances in [scen "
 	       "file] with algorithm [alg]\n"
 	    << "Currently recognised values for [alg]:\n"
-	    << "\tastar, astar_wgm, astar4c, dijkstra\n";
+	    << "\tastar, astar_avx, astar_wgm, astar4c, dijkstra, dijkstra_avx, focal_search, w_astar\n";
 }
 
 bool
@@ -420,7 +420,7 @@ run_astar(
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
 
 	warthog::search::unidirectional_search astar(
 	    &heuristic, &expander, &open,
@@ -432,39 +432,7 @@ run_astar(
 }
 
 int
-run_astar_ph(
-    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
-    std::string alg_name)
-{
-	gridmap_scenario scen(scenmgr);
-	// load the base map/patch set
-	if(!scen.load_map(std::filesystem::path(mapname)))
-	{
-		WARTHOG_GCRIT("failed to load map");
-		return (int)std::errc::io_error;
-	}
-	// init runner to start at correct instance and update the map
-	if(!scen.setup_runner(snapshot_id, filter_id))
-	{
-		WARTHOG_GCRIT("failed to setup scenario");
-		return (int)std::errc::io_error;
-	}
-	warthog::search::gridmap_expansion_policy expander(&scen.grid);
-	warthog::heuristic::octile_heuristic heuristic(
-	    scen.grid.width(), scen.grid.height());
-	warthog::queue::pairing_queue open;
-
-	warthog::search::unidirectional_search astar(
-	    &heuristic, &expander, &open,
-	    listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
-
-	int ret
-	    = run_experiments(astar, alg_name, scen, verbose, checkopt, std::cout);
-	return ret;
-}
-
-int
-run_astar_8(
+run_astar_avx(
     warthog::scenario::scenario_manager& scenmgr, std::string mapname,
     std::string alg_name)
 {
@@ -516,7 +484,7 @@ run_astar4c(
 	warthog::search::gridmap_expansion_policy expander(&scen.grid, true);
 	warthog::heuristic::manhattan_heuristic heuristic(
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
 
 	warthog::search::unidirectional_search astar(
 	    &heuristic, &expander, &open,
@@ -549,7 +517,7 @@ run_wastar(
 	warthog::heuristic::weighted_heuristic<
 	warthog::heuristic::octile_heuristic> heuristic(w_weight,
 	    scen.grid.width(), scen.grid.height());
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
 	w_weight_p = 1; // set for check_optimality to check is within w_weight range
 
 	struct search_traits
@@ -564,6 +532,92 @@ run_wastar(
 	warthog::search::unidirectional_search<
 	    decltype(heuristic), decltype(expander), decltype(open),
 	    search_traits>
+	    dijkstra(
+	        &heuristic, &expander, &open,
+	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret = run_experiments(
+	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
+run_dijkstra(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::zero_heuristic heuristic;
+	warthog::queue::binary_queue open;
+
+	struct dijkstra_traits
+	{
+		using observer = listener_type;
+		static consteval auto
+		ac()
+		{
+			return warthog::search::admissibility_criteria::optimal;
+		}
+	};
+	warthog::search::unidirectional_search<
+	    decltype(heuristic), decltype(expander), decltype(open),
+	    dijkstra_traits>
+	    dijkstra(
+	        &heuristic, &expander, &open,
+	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
+
+	int ret = run_experiments(
+	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
+	return ret;
+}
+
+int
+run_dijkstra_avx(
+    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
+    std::string alg_name)
+{
+	gridmap_scenario scen(scenmgr);
+	// load the base map/patch set
+	if(!scen.load_map(std::filesystem::path(mapname)))
+	{
+		WARTHOG_GCRIT("failed to load map");
+		return (int)std::errc::io_error;
+	}
+	// init runner to start at correct instance and update the map
+	if(!scen.setup_runner(snapshot_id, filter_id))
+	{
+		WARTHOG_GCRIT("failed to setup scenario");
+		return (int)std::errc::io_error;
+	}
+	warthog::search::gridmap_expansion_policy expander(&scen.grid);
+	warthog::heuristic::zero_heuristic heuristic;
+	warthog::queue::avx_queue open;
+
+	struct dijkstra_traits
+	{
+		using observer = listener_type;
+		static consteval auto
+		ac()
+		{
+			return warthog::search::admissibility_criteria::optimal;
+		}
+	};
+	warthog::search::unidirectional_search<
+	    decltype(heuristic), decltype(expander), decltype(open),
+	    dijkstra_traits>
 	    dijkstra(
 	        &heuristic, &expander, &open,
 	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
@@ -622,135 +676,6 @@ run_focal_search(
 }
 
 int
-run_dijkstra(
-    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
-    std::string alg_name)
-{
-	gridmap_scenario scen(scenmgr);
-	// load the base map/patch set
-	if(!scen.load_map(std::filesystem::path(mapname)))
-	{
-		WARTHOG_GCRIT("failed to load map");
-		return (int)std::errc::io_error;
-	}
-	// init runner to start at correct instance and update the map
-	if(!scen.setup_runner(snapshot_id, filter_id))
-	{
-		WARTHOG_GCRIT("failed to setup scenario");
-		return (int)std::errc::io_error;
-	}
-	warthog::search::gridmap_expansion_policy expander(&scen.grid);
-	warthog::heuristic::zero_heuristic heuristic;
-	warthog::util::pqueue_min open;
-
-	struct dijkstra_traits
-	{
-		using observer = listener_type;
-		static consteval auto
-		ac()
-		{
-			return warthog::search::admissibility_criteria::optimal;
-		}
-	};
-	warthog::search::unidirectional_search<
-	    decltype(heuristic), decltype(expander), decltype(open),
-	    dijkstra_traits>
-	    dijkstra(
-	        &heuristic, &expander, &open,
-	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
-
-	int ret = run_experiments(
-	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
-	return ret;
-}
-
-int
-run_dijkstra_ph(
-    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
-    std::string alg_name)
-{
-	gridmap_scenario scen(scenmgr);
-	// load the base map/patch set
-	if(!scen.load_map(std::filesystem::path(mapname)))
-	{
-		WARTHOG_GCRIT("failed to load map");
-		return (int)std::errc::io_error;
-	}
-	// init runner to start at correct instance and update the map
-	if(!scen.setup_runner(snapshot_id, filter_id))
-	{
-		WARTHOG_GCRIT("failed to setup scenario");
-		return (int)std::errc::io_error;
-	}
-	warthog::search::gridmap_expansion_policy expander(&scen.grid);
-	warthog::heuristic::zero_heuristic heuristic;
-	warthog::queue::pairing_queue open;
-
-	struct dijkstra_traits
-	{
-		using observer = listener_type;
-		static consteval auto
-		ac()
-		{
-			return warthog::search::admissibility_criteria::optimal;
-		}
-	};
-	warthog::search::unidirectional_search<
-	    decltype(heuristic), decltype(expander), decltype(open),
-	    dijkstra_traits>
-	    dijkstra(
-	        &heuristic, &expander, &open,
-	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
-
-	int ret = run_experiments(
-	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
-	return ret;
-}
-
-int
-run_dijkstra_8(
-    warthog::scenario::scenario_manager& scenmgr, std::string mapname,
-    std::string alg_name)
-{
-	gridmap_scenario scen(scenmgr);
-	// load the base map/patch set
-	if(!scen.load_map(std::filesystem::path(mapname)))
-	{
-		WARTHOG_GCRIT("failed to load map");
-		return (int)std::errc::io_error;
-	}
-	// init runner to start at correct instance and update the map
-	if(!scen.setup_runner(snapshot_id, filter_id))
-	{
-		WARTHOG_GCRIT("failed to setup scenario");
-		return (int)std::errc::io_error;
-	}
-	warthog::search::gridmap_expansion_policy expander(&scen.grid);
-	warthog::heuristic::zero_heuristic heuristic;
-	warthog::queue::avx_queue open;
-
-	struct dijkstra_traits
-	{
-		using observer = listener_type;
-		static consteval auto
-		ac()
-		{
-			return warthog::search::admissibility_criteria::optimal;
-		}
-	};
-	warthog::search::unidirectional_search<
-	    decltype(heuristic), decltype(expander), decltype(open),
-	    dijkstra_traits>
-	    dijkstra(
-	        &heuristic, &expander, &open,
-	        listener_type(WARTHOG_POSTHOC_DO(&scen.grid)));
-
-	int ret = run_experiments(
-	    dijkstra, alg_name, scen, verbose, checkopt, std::cout);
-	return ret;
-}
-
-int
 run_wgm_astar(
     warthog::scenario::scenario_manager& scenmgr, std::string mapname,
     std::string alg_name, std::string costfile)
@@ -775,7 +700,7 @@ run_wgm_astar(
 	warthog::heuristic::weighted_heuristic<
 	warthog::heuristic::octile_heuristic
 	> heuristic(1.0, map.width(), map.height());
-	warthog::util::pqueue_min open;
+	warthog::queue::binary_queue open;
 
 	double lowest_cost = costs.lowest_cost(map);
 	if(std::isnan(lowest_cost))
@@ -909,14 +834,12 @@ main(int argc, char** argv)
 	}
 
 	if(alg == "dijkstra") { return run_dijkstra(scenmgr, mapfile, alg); }
-	else if(alg == "dijkstra-ph") { return run_dijkstra_ph(scenmgr, mapfile, alg); }
-	else if(alg == "dijkstra-8") { return run_dijkstra_8(scenmgr, mapfile, alg); }
+	else if(alg == "dijkstra_avx") { return run_dijkstra_avx(scenmgr, mapfile, alg); }
 	else if(alg == "astar") { return run_astar(scenmgr, mapfile, alg); }
-	else if(alg == "w-astar") { return run_wastar(scenmgr, mapfile, alg); }
-	else if(alg == "astar-ph") { return run_astar_ph(scenmgr, mapfile, alg); }
-	else if(alg == "astar-8") { return run_astar_8(scenmgr, mapfile, alg); }
+	else if(alg == "astar_avx") { return run_astar_avx(scenmgr, mapfile, alg); }
+	else if(alg == "w_astar") { return run_wastar(scenmgr, mapfile, alg); }
 	else if(alg == "astar4c") { return run_astar4c(scenmgr, mapfile, alg); }
-	else if(alg == "focal-search") { return run_focal_search(scenmgr, mapfile, alg); }
+	else if(alg == "focal_search") { return run_focal_search(scenmgr, mapfile, alg); }
 	else if(alg == "astar_wgm")
 	{
 		return run_wgm_astar(scenmgr, mapfile, alg, weightsfile);
