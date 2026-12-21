@@ -60,8 +60,8 @@ int snapshot_id = -1;
 int filter_id = -1;
 std::string dump_map;
 // heuristic weight, for W-A*
-int h_weight_p = 0;
-double h_weight = 1.0;
+int w_weight_p = 0;
+double w_weight = 1.0;
 #ifdef WARTHOG_POSTHOC
 // write trace to file, empty string to disable
 std::string trace_file;
@@ -133,7 +133,7 @@ check_optimality(
 		upper_range = delta != 0;
 	} else {
 		lower_range = delta < -epsilon;
-		upper_range = h_weight_p ? (delta > (h_weight-1.0) * *exp->distance() + epsilon) : delta > epsilon;
+		upper_range = w_weight_p ? (delta > (w_weight-1.0) * *exp->distance() + epsilon) : delta > epsilon;
 	}
 
 	if(lower_range || upper_range)
@@ -285,8 +285,8 @@ run_experiments(
 	WARTHOG_GINFO_FMT("start search with algorithm {}", alg_name);
 	warthog::search::search_parameters par;
 	warthog::search::solution sol;
-	if (h_weight_p)
-		par.set_w_admissibility(h_weight);
+	if (w_weight_p)
+		par.set_w_admissibility(w_weight);
 	auto* expander = algo.get_expander();
 	if(expander == nullptr) return (int)std::errc::invalid_argument;
 
@@ -547,10 +547,10 @@ run_wastar(
 	}
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::weighted_heuristic<
-	warthog::heuristic::octile_heuristic> heuristic(h_weight,
+	warthog::heuristic::octile_heuristic> heuristic(w_weight,
 	    scen.grid.width(), scen.grid.height());
 	warthog::util::pqueue_min open;
-	h_weight_p = 1; // set for check_optimality to check is within h_weight range
+	w_weight_p = 1; // set for check_optimality to check is within w_weight range
 
 	struct search_traits
 	{
@@ -594,8 +594,8 @@ run_focal_search(
 	
 	warthog::search::gridmap_expansion_policy expander(&scen.grid);
 	warthog::heuristic::octile_heuristic heuristic(scen.grid.width(), scen.grid.height());
-	warthog::queue::focal_queue open(h_weight);
-	h_weight_p = 1; // set for check_optimality to check is within h_weight range
+	warthog::queue::focal_queue open(w_weight);
+	w_weight_p = 1; // set for check_optimality to check is within w_weight range
 
 	struct search_traits
 	{
@@ -804,7 +804,7 @@ main(int argc, char** argv)
 	       {"scen", required_argument, 0, 0},
 	       {"map", required_argument, 0, 0},
 	       {"grid-weight", required_argument, 0, 0},
-	       {"h-weight", required_argument, &h_weight_p, 1},
+	       {"w-weight", required_argument, &w_weight_p, 1},
 	       // {"gen", required_argument, 0, 3},
 	       {"help", no_argument, &print_help, 1},
 	       {"checkopt", no_argument, &checkopt, 1},
@@ -858,13 +858,13 @@ main(int argc, char** argv)
 	trace_file = cfg.get_param_value("trace");
 #endif
 
-	if(h_weight_p != 0) {
-		h_weight_p = 0; // reset for check opt
+	if(w_weight_p != 0) {
+		w_weight_p = 0; // reset for check opt
 		if(warthog::util::parse_token(
-		       cfg.get_param_value("h-weight"), h_weight)
-		   != std::errc{} || h_weight < 1.0)
+		       cfg.get_param_value("w-weight"), w_weight)
+		   != std::errc{} || w_weight < 1.0)
 		{
-			WARTHOG_GERROR_FMT("invalid --f-weight argument {}", cfg.get_param_value("h-weight"));
+			WARTHOG_GERROR_FMT("invalid --f-weight argument {}", cfg.get_param_value("w-weight"));
 			return (int)std::errc::invalid_argument;
 		}
 	}

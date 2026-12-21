@@ -16,6 +16,7 @@
 /// - floating node: a node that is a root of a subtree, but the parent/prev/next are undefined.
 /// - non-root node: a node that is formally set and is not root, thus parent!=nullptr.
 /// - regular node: any root or non-root node with all connections defined.
+/// - single node: a node with no defined connections.
 ///
 /// Connection of a paring heap follows the follow pattern:
 /// :node
@@ -154,128 +155,18 @@ auto pairing_heap_merge(pairing_heap_id root1_i, pairing_heap_id root2_i, R_Node
 	return pairing_heap_merge(root1_i, &nodes[(uint32_t)root1_i], root2_i, &nodes[(uint32_t)root2_i], nodes, comp, proj);
 }
 
-/// @brief add floating node child to a child of regular node parent
-/// @param parent_i regular node index
-/// @param parent regular node pointer
-/// @param child_i floating node index
-/// @param child floating node pointer
-/// @param nodes accessor for all nodes
-/// @pre parent == &nodes[parent_i]
-/// @pre child == &nodes[child_i]
-template <typename Node, std::ranges::random_access_range R_Nodes>
-void pairing_heap_add_child(pairing_heap_id parent_i, Node* parent, pairing_heap_id child_i, Node* child, R_Nodes&& nodes)
-{
-	assert(!parent_i.is_none() && parent != nullptr && parent == &nodes[(uint32_t)parent_i]);
-	assert(!child_i.is_none() && child != nullptr && child == &nodes[(uint32_t)child_i]);
-
-	child->set_parent(parent_i);
-	child->set_prev(pairing_heap_id::none());
-	child->set_next(pairing_heap_id::none());
-	if (pairing_heap_id r1c = parent->get_child(); !r1c.is_none()) {
-		// root1 has child, appent root2
-		child->set_next(r1c);
-		assert(nodes[(uint32_t)r1c].get_prev().is_none());
-		nodes[(uint32_t)r1c].set_prev(child_i);
-	}
-	parent->set_child(child_i);
-}
-template <std::ranges::random_access_range R_Nodes>
-void pairing_heap_add_child(pairing_heap_id parent_i, pairing_heap_id child_i, R_Nodes&& nodes)
-{
-	pairing_heap_add_child(parent_i, &nodes[(uint32_t)parent_i], child_i, &nodes[(uint32_t)child_i], nodes);
-}
-
-/// @brief remove non-root node and all its children from heap, making this node a rooted node
-/// @param node_i non-root node index
-/// @param node non-root node
-/// @param nodes accessor for all nodes
-/// @pre node == &nodes[node_i]
-/// @pre !node->get_parent().is_none()
-template <typename Node, std::ranges::random_access_range R_Nodes>
-void pairing_heap_detach(pairing_heap_id node_i, Node* node, R_Nodes&& nodes)
-{
-	// cannot detach a root node
-	assert(!node_i.is_none() && node != nullptr && node == &nodes[(uint32_t)node_i]);
-	assert(!node->get_parent().is_none());
-	pairing_heap_id prev_i = node->get_prev(), next_i = node->get_next();
-	if (!prev_i.is_none()) {
-		assert(nodes[(uint32_t)node->get_parent()].get_child() != node_i);
-		nodes[(uint32_t)prev_i].set_next(next_i);
-	} else {
-		assert(nodes[(uint32_t)node->get_parent()].get_child() == node_i);
-		// update parent connector
-		nodes[(uint32_t)node->get_parent()].set_child(next_i);
-	}
-	if (!next_i.is_none()) {
-		nodes[(uint32_t)next_i].set_prev(prev_i);
-	}
-}
-template <std::ranges::random_access_range R_Nodes>
-void pairing_heap_detach(pairing_heap_id node_i, R_Nodes&& nodes)
-{
-	pairing_heap_detach(node_i, &nodes[(uint32_t)node_i], nodes);
-}
-
-/// @brief takes the first sibling
-/// @param start_i first sibling index
-/// @param start first sibling
+/// @brief pops a node from the tree.
+/// @param root_i the root index of the tree
+/// @param root the root of the tree
 /// @param nodes accessor for all nodes
 /// @param comp priority compare, used as comp(proj(*n1), proj(*n2))
 /// @param proj convert Node* into value used in comp
-/// @return new root of all sibling nodes merged into a single tree
-/// @pre start == &nodes[start_i]
-/// @pre start->get_prev().is_none()
+/// @return the new root index if tree is not empty (!root->get_child().is_none()), otherwise pairing_heap_id::none()
+/// @pre root == &nodes[root_i]
 ///
-/// Merging strategy: merge every consecutive pair of siblings, then merge all together to get a single root.
-template <typename Node, std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
-std::pair<pairing_heap_id,Node*> pairing_heap_merge_siblings(pairing_heap_id start_i, Node* start, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
-{
-	assert(!start_i.is_none() && start != nullptr && start == &nodes[(uint32_t)start_i]);
-
-	pairing_heap_id root_i = start_i, joined_i, next_i;
-	Node* root = start, *joined;
-
-	assert(root->get_prev().is_none());
-	joined_i = root->get_next();
-	if (joined_i.is_none()) {
-		// no merge occured, thus make root node an actual root
-		root->set_parent(pairing_heap_id::none());
-		root->set_prev(pairing_heap_id::none());
-		root->set_next(pairing_heap_id::none());
-		return {root_i, root};
-	}
-	joined = &nodes[(uint32_t)joined_i];
-	next_i = joined->get_next();
-
-	// while nodes to merge, merge
-	while (true) {
-		std::tie(root_i, root) = pairing_heap_merge(root_i, root, joined_i, joined, nodes, comp, proj);
-
-		if (next_i.is_none())
-			break; // done merge
-		
-		// handled next siblings pair merge
-		joined_i = next_i;
-		joined = &nodes[(uint32_t)next_i];
-		pairing_heap_id paired_i = joined->get_next();
-		if (!paired_i.is_none()) {
-			// merge with joined
-			Node* paired = &nodes[(uint32_t)paired_i];
-			next_i = paired->get_next();
-			std::tie(joined_i, joined) = pairing_heap_merge(joined_i, joined, paired_i, paired, nodes, comp, proj);
-		} else {
-			next_i = pairing_heap_id::none();
-		}
-	}
-
-	return {root_i, root};
-}
-template <std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
-auto pairing_heap_merge_siblings(pairing_heap_id start_i, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
-{
-	return pairing_heap_merge_siblings(start_i, &nodes[(uint32_t)start_i], nodes, comp, proj);
-}
-
+/// The general pop operation of the root node.
+///
+/// Merging strategy: !root->get_child().is_none() => pairing_heap_merge_siblings.
 template <typename Node, std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
 pairing_heap_id pairing_heap_pop(pairing_heap_id root_i, Node* root, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
 {
@@ -291,6 +182,21 @@ void pairing_heap_pop(pairing_heap_id root_i, R_Nodes&& nodes, Comp comp = {}, P
 	pairing_heap_pop(root_i, &nodes[(uint32_t)root_i], nodes, comp, proj);
 }
 
+/// @brief push a node into the tree.
+/// @param root_i the root index of the tree
+/// @param root the root of the tree
+/// @param node_i the single node index to remove
+/// @param node the single node to remove
+/// @param nodes accessor for all nodes
+/// @param comp priority compare, used as comp(proj(*n1), proj(*n2))
+/// @param proj convert Node* into value used in comp
+/// @return root_i if comp(proj(*root), proj(*node)), else node_i
+/// @pre root == &nodes[root_i]
+/// @pre node == &nodes[node_i]
+///
+/// The general push operation of a single node.
+/// This differs from pairing_heap_merge in that it expects root to be a root node and node be a single node.
+/// This can reduce the number of operations, and does not require calling node->set_child(pairing_heap_id::none()) in advanced.
 template <typename Node, std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
 pairing_heap_id pairing_heap_push(pairing_heap_id root_i, Node* root, pairing_heap_id node_i, Node* node, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
 {
@@ -365,6 +271,37 @@ void pairing_heap_erase(pairing_heap_id root_i, pairing_heap_id node_i, R_Nodes&
 	pairing_heap_erase(root_i, node_i, &nodes[(uint32_t)node_i], nodes);
 }
 
+/// @brief remove non-root node and all its children from heap, making this node a rooted node
+/// @param node_i non-root node index
+/// @param node non-root node
+/// @param nodes accessor for all nodes
+/// @pre node == &nodes[node_i]
+/// @pre !node->get_parent().is_none()
+template <typename Node, std::ranges::random_access_range R_Nodes>
+void pairing_heap_detach(pairing_heap_id node_i, Node* node, R_Nodes&& nodes)
+{
+	// cannot detach a root node
+	assert(!node_i.is_none() && node != nullptr && node == &nodes[(uint32_t)node_i]);
+	assert(!node->get_parent().is_none());
+	pairing_heap_id prev_i = node->get_prev(), next_i = node->get_next();
+	if (!prev_i.is_none()) {
+		assert(nodes[(uint32_t)node->get_parent()].get_child() != node_i);
+		nodes[(uint32_t)prev_i].set_next(next_i);
+	} else {
+		assert(nodes[(uint32_t)node->get_parent()].get_child() == node_i);
+		// update parent connector
+		nodes[(uint32_t)node->get_parent()].set_child(next_i);
+	}
+	if (!next_i.is_none()) {
+		nodes[(uint32_t)next_i].set_prev(prev_i);
+	}
+}
+template <std::ranges::random_access_range R_Nodes>
+void pairing_heap_detach(pairing_heap_id node_i, R_Nodes&& nodes)
+{
+	pairing_heap_detach(node_i, &nodes[(uint32_t)node_i], nodes);
+}
+
 /// @brief When node priority has increased, update its position in tree (if needed)
 /// @param root_i root node index of tree
 /// @param node_i regular node index to increase priority
@@ -373,9 +310,11 @@ void pairing_heap_erase(pairing_heap_id root_i, pairing_heap_id node_i, R_Nodes&
 /// @param comp priority compare, used as comp(proj(*n1), proj(*n2))
 /// @param proj convert Node* into value used in comp
 /// @return new root index after operation
+/// @pre !root_i.is_none()
+/// @pre node == &nodes[node_i]
 ///
-/// This is only for if the priority has not changed, or has increased.
-/// For a decrease in priority/unknown change in priority, you should use paring_heap_remove then pairing_heap_merge.
+/// This is only for if the priority has not changed or increased.
+/// For a decrease or unknown priority change, use pairing_heap_reinsert.
 ///
 /// Merging strategy: if node_i == root_i, already root do nothing
 ///   if node_i has strictly higher priority than node->get_parent() (its parent), then
@@ -400,6 +339,21 @@ pairing_heap_id pairing_heap_increase_priority(pairing_heap_id root_i, pairing_h
 	return pairing_heap_increase_priority(root_i, node_i, &nodes[(uint32_t)node_i], nodes, comp, proj);
 }
 
+/// @brief When node priority has changed, remove and insert into tree
+/// @param root_i root node index of tree
+/// @param node_i regular node index to increase priority
+/// @param node regular node
+/// @param nodes accessor for all nodes
+/// @param comp priority compare, used as comp(proj(*n1), proj(*n2))
+/// @param proj convert Node* into value used in comp
+/// @return new root index after operation
+/// @pre !root_i.is_none()
+/// @pre node == &nodes[node_i]
+///
+/// This is a generic update to priority, use if its possible to have decreased, if known to only increase use pairing_heap_increase_priority.
+/// For a decrease in priority/unknown change in priority, you should use paring_heap_remove then pairing_heap_merge.
+///
+/// Merging strategy: pairing_heap_erase => pairing_heap_push.
 template <typename Node, std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
 pairing_heap_id pairing_heap_reinsert(pairing_heap_id root_i, pairing_heap_id node_i, Node* node, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
 {
@@ -414,6 +368,97 @@ template <std::ranges::random_access_range R_Nodes, class Comp = std::less<void>
 pairing_heap_id pairing_heap_reinsert(pairing_heap_id root_i, pairing_heap_id node_i, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
 {
 	return pairing_heap_reinsert(root_i, node_i, &nodes[(uint32_t)node_i], nodes, comp, proj);
+}
+
+/// @brief add floating node child to a child of regular node parent
+/// @param parent_i regular node index
+/// @param parent regular node pointer
+/// @param child_i floating node index
+/// @param child floating node pointer
+/// @param nodes accessor for all nodes
+/// @pre parent == &nodes[parent_i]
+/// @pre child == &nodes[child_i]
+template <typename Node, std::ranges::random_access_range R_Nodes>
+void pairing_heap_add_child(pairing_heap_id parent_i, Node* parent, pairing_heap_id child_i, Node* child, R_Nodes&& nodes)
+{
+	assert(!parent_i.is_none() && parent != nullptr && parent == &nodes[(uint32_t)parent_i]);
+	assert(!child_i.is_none() && child != nullptr && child == &nodes[(uint32_t)child_i]);
+
+	child->set_parent(parent_i);
+	child->set_prev(pairing_heap_id::none());
+	child->set_next(pairing_heap_id::none());
+	if (pairing_heap_id r1c = parent->get_child(); !r1c.is_none()) {
+		// root1 has child, appent root2
+		child->set_next(r1c);
+		assert(nodes[(uint32_t)r1c].get_prev().is_none());
+		nodes[(uint32_t)r1c].set_prev(child_i);
+	}
+	parent->set_child(child_i);
+}
+template <std::ranges::random_access_range R_Nodes>
+void pairing_heap_add_child(pairing_heap_id parent_i, pairing_heap_id child_i, R_Nodes&& nodes)
+{
+	pairing_heap_add_child(parent_i, &nodes[(uint32_t)parent_i], child_i, &nodes[(uint32_t)child_i], nodes);
+}
+
+/// @brief takes the first sibling
+/// @param start_i first sibling index
+/// @param start first sibling
+/// @param nodes accessor for all nodes
+/// @param comp priority compare, used as comp(proj(*n1), proj(*n2))
+/// @param proj convert Node* into value used in comp
+/// @return new root of all sibling nodes merged into a single tree
+/// @pre start == &nodes[start_i]
+/// @pre start->get_prev().is_none()
+///
+/// Merging strategy: merge every consecutive pair of siblings, then merge all together to get a single root.
+template <typename Node, std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
+std::pair<pairing_heap_id,Node*> pairing_heap_merge_siblings(pairing_heap_id start_i, Node* start, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
+{
+	assert(!start_i.is_none() && start != nullptr && start == &nodes[(uint32_t)start_i]);
+
+	pairing_heap_id root_i = start_i, joined_i, next_i;
+	Node* root = start, *joined;
+
+	assert(root->get_prev().is_none());
+	joined_i = root->get_next();
+	if (joined_i.is_none()) {
+		// no merge occured, thus make root node an actual root
+		root->set_parent(pairing_heap_id::none());
+		root->set_prev(pairing_heap_id::none());
+		root->set_next(pairing_heap_id::none());
+		return {root_i, root};
+	}
+	joined = &nodes[(uint32_t)joined_i];
+	next_i = joined->get_next();
+
+	// while nodes to merge, merge
+	while (true) {
+		std::tie(root_i, root) = pairing_heap_merge(root_i, root, joined_i, joined, nodes, comp, proj);
+
+		if (next_i.is_none())
+			break; // done merge
+		
+		// handled next siblings pair merge
+		joined_i = next_i;
+		joined = &nodes[(uint32_t)next_i];
+		pairing_heap_id paired_i = joined->get_next();
+		if (!paired_i.is_none()) {
+			// merge with joined
+			Node* paired = &nodes[(uint32_t)paired_i];
+			next_i = paired->get_next();
+			std::tie(joined_i, joined) = pairing_heap_merge(joined_i, joined, paired_i, paired, nodes, comp, proj);
+		} else {
+			next_i = pairing_heap_id::none();
+		}
+	}
+
+	return {root_i, root};
+}
+template <std::ranges::random_access_range R_Nodes, class Comp = std::less<void>, class Proj = std::identity>
+auto pairing_heap_merge_siblings(pairing_heap_id start_i, R_Nodes&& nodes, Comp comp = {}, Proj proj = {})
+{
+	return pairing_heap_merge_siblings(start_i, &nodes[(uint32_t)start_i], nodes, comp, proj);
 }
 
 
